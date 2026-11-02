@@ -129,6 +129,16 @@
     "STOCK_INSUFFICIENT": "Not enough stock. Available: {{available}}, needed: {{requested}}.",
     "IDEMPOTENCY_KEY_REQUIRED": "Request could not be completed. Please try again.",
     "IDEMPOTENCY_KEY_INVALID": "Request could not be completed. Please try again.",
-    "IDEMPOTENCY_KEY_REUSED": "This change was already sent with different details. Please try again."
+    "IDEMPOTENCY_KEY_REUSED": "This change was already sent with different details. Please try again.",
+    "TENANT_IS_REPLICA": "This store runs on its own computer. Make changes there; this copy is read-only.",
+    "SEQUENCE_GAP": "Sync is out of order. Please try again.",
+    "STALE_EPOCH": "Sync was reset. The store computer needs to be set up again.",
+    "STALE_NODE": "This store computer sent data that does not match the cloud. Contact support.",
+    "INVALID_DEVICE": "This store computer is not authorised any more.",
+    "ALREADY_PAIRED": "This store is already connected to the cloud.",
+    "CLOUD_UNREACHABLE": "Cannot reach the cloud. Changes are kept and will be sent later.",
+    "TENANT_EXISTS": "This store already exists in the cloud.",
+    "INVALID_CLOUD_URL": "Enter a secure cloud address (https://…).",
+    "NOT_A_CLOUD_NODE": "This server is not a cloud server."
   }
 }

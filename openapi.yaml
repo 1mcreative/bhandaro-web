@@ -115,6 +115,31 @@ paths:
         - { name: before, in: query, schema: { type: integer, format: int64 } }
         - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
       responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LedgerEntry" } } } } } }
+  /sync/pair:
+    post:
+      operationId: syncPair
+      description: "Store computer only, owner only. Re-enter the owner password; the cloud gets a copy of this store and all existing data is queued for it. The cloud URL must be https (http only for localhost)."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PairRequest" } } } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SyncStatus" } } } }, "400": { $ref: "#/components/responses/Error" }, "401": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" }, "502": { $ref: "#/components/responses/Error" } }
+  /sync/status:
+    get:
+      operationId: syncStatus
+      description: Store computer only. How much is still waiting to reach the cloud, and the last error code if the last attempt failed.
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SyncStatus" } } } }, "403": { $ref: "#/components/responses/Error" } }
+  /sync/enroll:
+    post:
+      operationId: syncEnroll
+      description: Cloud only, called by a store computer. Creates the cloud copy of the store with the same ids and returns a device token.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EnrollRequest" } } } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EnrollResult" } } } }, "409": { $ref: "#/components/responses/Error" } }
+  /sync/push:
+    post:
+      operationId: syncPush
+      description: "Cloud only, called by a store computer with `Authorization: Device <token>`. Events must continue exactly after the last acknowledged seq. A resent event must be identical to what was delivered before."
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PushRequest" } } } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { ackedSeq: { type: integer, format: int64 } } } } } }, "401": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -131,7 +156,7 @@ components:
       properties:
         code:
           type: string
-          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED"
+          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE"
         params: { type: object, additionalProperties: true }
     Role: { type: string, enum: [OWNER, ADMIN, WRITER, READER] }
     Reason: { type: string, enum: [RECEIVE, SALE, WASTE, ADJUST] }
@@ -261,3 +286,47 @@ components:
         note: { type: [string, "null"] }
         actorUserId: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+    PairRequest:
+      type: object
+      required: [cloudUrl, password]
+      properties: { cloudUrl: { type: string, maxLength: 300 }, password: { type: string }, deviceName: { type: [string, "null"], maxLength: 100 } }
+    SyncStatus:
+      type: object
+      required: [paired, pending, ackedSeq]
+      properties:
+        paired: { type: boolean }
+        pending: { type: integer, format: int64, description: Changes not yet confirmed by the cloud }
+        ackedSeq: { type: integer, format: int64 }
+        lastError: { type: [string, "null"], description: Error code of the last failed attempt }
+        lastSuccessAt: { type: [string, "null"], format: date-time }
+        cloudUrl: { type: [string, "null"] }
+    EnrollRequest:
+      type: object
+      required: [tenantId, tenantName, ownerUserId, email, password, deviceName]
+      properties:
+        tenantId: { type: string, format: uuid }
+        tenantName: { type: string }
+        ownerUserId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 10 }
+        locale: { type: [string, "null"] }
+        deviceName: { type: string }
+    EnrollResult:
+      type: object
+      properties: { deviceToken: { type: string }, epoch: { type: integer }, tenantId: { type: string, format: uuid } }
+    PushRequest:
+      type: object
+      required: [epoch, events]
+      properties:
+        epoch: { type: integer }
+        events:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [seq, kind, entityId, payload]
+            properties:
+              seq: { type: integer, format: int64 }
+              kind: { type: string, enum: [ITEM, LOCATION, MOVEMENT] }
+              entityId: { type: string, format: uuid }
+              payload: { type: object, additionalProperties: true }
