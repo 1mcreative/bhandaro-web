@@ -139,6 +139,13 @@
     "CLOUD_UNREACHABLE": "Cannot reach the cloud. Changes are kept and will be sent later.",
     "TENANT_EXISTS": "This store already exists in the cloud.",
     "INVALID_CLOUD_URL": "Enter a secure cloud address (https://…).",
-    "NOT_A_CLOUD_NODE": "This server is not a cloud server."
+    "NOT_A_CLOUD_NODE": "This server is not a cloud server.",
+    "CLOUD_REJECTED": "The cloud refused this request. Check the cloud address and try again.",
+    "ENROLL_FORBIDDEN": "The enrolment code is wrong or enrolment is closed.",
+    "SYNC_REJECTED": "The cloud could not accept this change. Contact support.",
+    "NOT_A_STORE_NODE": "This server is a cloud server, not a store computer.",
+    "CLOUD_ERROR": "The cloud had a problem. It will be tried again.",
+    "BAD_ACK": "The cloud replied in an unexpected way. Sync is paused; contact support.",
+    "LOCAL_ERROR": "Sync hit a problem on this computer. It will be tried again."
   }
 }

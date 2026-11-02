@@ -126,6 +126,11 @@ paths:
       operationId: syncStatus
       description: Store computer only. How much is still waiting to reach the cloud, and the last error code if the last attempt failed.
       responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SyncStatus" } } } }, "403": { $ref: "#/components/responses/Error" } }
+  /sync/resume:
+    post:
+      operationId: syncResume
+      description: Store computer only, owner only. Let the sender try again after a permanent rejection was dealt with.
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SyncStatus" } } } }, "403": { $ref: "#/components/responses/Error" } }
   /sync/enroll:
     post:
       operationId: syncEnroll
@@ -156,7 +161,7 @@ components:
       properties:
         code:
           type: string
-          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE"
+          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR"
         params: { type: object, additionalProperties: true }
     Role: { type: string, enum: [OWNER, ADMIN, WRITER, READER] }
     Reason: { type: string, enum: [RECEIVE, SALE, WASTE, ADJUST] }
@@ -288,8 +293,8 @@ components:
         createdAt: { type: string, format: date-time }
     PairRequest:
       type: object
-      required: [cloudUrl, password]
-      properties: { cloudUrl: { type: string, maxLength: 300 }, password: { type: string }, deviceName: { type: [string, "null"], maxLength: 100 } }
+      required: [cloudUrl, password, enrollCode]
+      properties: { cloudUrl: { type: string, maxLength: 300 }, password: { type: string }, deviceName: { type: [string, "null"], maxLength: 100 }, enrollCode: { type: string, description: Code the cloud operator gave you } }
     SyncStatus:
       type: object
       required: [paired, pending, ackedSeq]
@@ -298,19 +303,22 @@ components:
         pending: { type: integer, format: int64, description: Changes not yet confirmed by the cloud }
         ackedSeq: { type: integer, format: int64 }
         lastError: { type: [string, "null"], description: Error code of the last failed attempt }
+        pausedReason: { type: [string, "null"], description: Set when the cloud refused this computer for good; the sender stops until the owner resumes }
+        oldestPendingAt: { type: [string, "null"], format: date-time, description: Age of the oldest change not yet in the cloud; warn the owner when it is more than a day old }
         lastSuccessAt: { type: [string, "null"], format: date-time }
         cloudUrl: { type: [string, "null"] }
     EnrollRequest:
       type: object
-      required: [tenantId, tenantName, ownerUserId, email, password, deviceName]
+      required: [tenantId, tenantName, ownerUserId, email, passwordHash, deviceName, enrollCode]
       properties:
         tenantId: { type: string, format: uuid }
         tenantName: { type: string }
         ownerUserId: { type: string, format: uuid }
         email: { type: string, format: email }
-        password: { type: string, minLength: 10 }
+        passwordHash: { type: string, description: The owner's existing Argon2 hash; the plain password never leaves the store computer }
         locale: { type: [string, "null"] }
         deviceName: { type: string }
+        enrollCode: { type: string }
     EnrollResult:
       type: object
       properties: { deviceToken: { type: string }, epoch: { type: integer }, tenantId: { type: string, format: uuid } }
