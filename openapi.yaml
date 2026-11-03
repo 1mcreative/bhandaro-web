@@ -1,5 +1,5 @@
 openapi: 3.1.0
-info: { title: Bhandaro API, version: 0.2.0 }
+info: { title: Bhandaro API, version: 0.3.0 }
 servers: [{ url: /api/v1 }]
 security: [{ bearer: [] }]
 paths:
@@ -8,25 +8,36 @@ paths:
       operationId: register
       security: []
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RegisterRequest" } } } }
-      responses: { "200": { $ref: "#/components/responses/Tokens" }, "400": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+      responses: { "200": { $ref: "#/components/responses/Tokens" }, "400": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /auth/login:
     post:
       operationId: login
       security: []
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } } } }
-      responses: { "200": { $ref: "#/components/responses/Tokens" }, "400": { $ref: "#/components/responses/Error" }, "401": { $ref: "#/components/responses/Error" } }
+      responses: { "200": { $ref: "#/components/responses/Tokens" }, "400": { $ref: "#/components/responses/Error" }, "401": { $ref: "#/components/responses/Error" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /auth/refresh:
     post:
       operationId: refresh
       security: []
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RefreshRequest" } } } }
-      responses: { "200": { $ref: "#/components/responses/Tokens" }, "401": { $ref: "#/components/responses/Error" } }
+      responses: { "200": { $ref: "#/components/responses/Tokens" }, "401": { $ref: "#/components/responses/Error" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /auth/logout:
     post:
       operationId: logout
       security: []
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RefreshRequest" } } } }
       responses: { "204": { description: Token revoked (idempotent) } }
+  /me/password:
+    post:
+      operationId: changePassword
+      description: Needs the current password. Ends ALL of the user's refresh sessions (other devices must log in again); access tokens already issued stay valid for up to 10 minutes. Wrong attempts are throttled (429) and audited.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ChangePasswordRequest" } } } }
+      responses: { "204": { description: Changed }, "400": { $ref: "#/components/responses/Error" }, "401": { $ref: "#/components/responses/Error" }, "429": { $ref: "#/components/responses/RateLimited" } }
+  /me/logout-all:
+    post:
+      operationId: logoutAll
+      description: Ends all of the user's refresh sessions on every device. Access tokens already issued stay valid for up to 10 minutes.
+      responses: { "204": { description: Done }, "401": { $ref: "#/components/responses/Error" } }
   /me:
     get:
       operationId: me
@@ -137,7 +148,7 @@ paths:
       description: Cloud only, called by a store computer. Creates the cloud copy of the store with the same ids and returns a device token.
       security: []
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EnrollRequest" } } } }
-      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EnrollResult" } } } }, "409": { $ref: "#/components/responses/Error" } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EnrollResult" } } } }, "409": { $ref: "#/components/responses/Error" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /sync/push:
     post:
       operationId: syncPush
@@ -153,6 +164,10 @@ components:
   responses:
     Tokens: { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Tokens" } } } }
     Error: { description: Error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    RateLimited:
+      description: Too many attempts. `params.retryAfterSeconds` says when to try again; the `Retry-After` header carries the same value.
+      headers: { Retry-After: { schema: { type: integer }, description: Seconds until the next attempt is allowed } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
   schemas:
     # The server never sends sentences: clients translate `code` (with `params`).
     Error:
@@ -161,7 +176,7 @@ components:
       properties:
         code:
           type: string
-          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR"
+          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED"
         params: { type: object, additionalProperties: true }
     Role: { type: string, enum: [OWNER, ADMIN, WRITER, READER] }
     Reason: { type: string, enum: [RECEIVE, SALE, WASTE, ADJUST] }
@@ -338,3 +353,9 @@ components:
               kind: { type: string, enum: [ITEM, LOCATION, MOVEMENT] }
               entityId: { type: string, format: uuid }
               payload: { type: object, additionalProperties: true }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        newPassword: { type: string, minLength: 10, maxLength: 128, description: Must differ from the current password }

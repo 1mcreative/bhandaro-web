@@ -68,6 +68,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Needs the current password. Ends ALL of the user's refresh sessions (other devices must log in again); access tokens already issued stay valid for up to 10 minutes. Wrong attempts are throttled (429) and audited. */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ends all of the user's refresh sessions on every device. Access tokens already issued stay valid for up to 10 minutes. */
+        post: operations["logoutAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -232,12 +266,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sync/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Store computer only, owner only. Re-enter the owner password; the cloud gets a copy of this store and all existing data is queued for it. The cloud URL must be https (http only for localhost). */
+        post: operations["syncPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sync/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Store computer only. How much is still waiting to reach the cloud, and the last error code if the last attempt failed. */
+        get: operations["syncStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sync/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Store computer only, owner only. Let the sender try again after a permanent rejection was dealt with. */
+        post: operations["syncResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sync/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cloud only, called by a store computer. Creates the cloud copy of the store with the same ids and returns a device token. */
+        post: operations["syncEnroll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sync/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cloud only, called by a store computer with `Authorization: Device <token>`. Events must continue exactly after the last acknowledged seq. A resent event must be identical to what was delivered before. */
+        post: operations["syncPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Error: {
-            /** @description Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED */
+            /** @description Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED */
             code: string;
             params?: {
                 [key: string]: unknown;
@@ -386,6 +505,74 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        PairRequest: {
+            cloudUrl: string;
+            password: string;
+            deviceName?: string | null;
+            /** @description Code the cloud operator gave you */
+            enrollCode: string;
+        };
+        SyncStatus: {
+            paired: boolean;
+            /**
+             * Format: int64
+             * @description Changes not yet confirmed by the cloud
+             */
+            pending: number;
+            /** Format: int64 */
+            ackedSeq: number;
+            /** @description Error code of the last failed attempt */
+            lastError?: string | null;
+            /** @description Set when the cloud refused this computer for good; the sender stops until the owner resumes */
+            pausedReason?: string | null;
+            /**
+             * Format: date-time
+             * @description Age of the oldest change not yet in the cloud; warn the owner when it is more than a day old
+             */
+            oldestPendingAt?: string | null;
+            /** Format: date-time */
+            lastSuccessAt?: string | null;
+            cloudUrl?: string | null;
+        };
+        EnrollRequest: {
+            /** Format: uuid */
+            tenantId: string;
+            tenantName: string;
+            /** Format: uuid */
+            ownerUserId: string;
+            /** Format: email */
+            email: string;
+            /** @description The owner's existing Argon2 hash; the plain password never leaves the store computer */
+            passwordHash: string;
+            locale?: string | null;
+            deviceName: string;
+            enrollCode: string;
+        };
+        EnrollResult: {
+            deviceToken?: string;
+            epoch?: number;
+            /** Format: uuid */
+            tenantId?: string;
+        };
+        PushRequest: {
+            epoch: number;
+            events: {
+                /** Format: int64 */
+                seq: number;
+                /** @enum {string} */
+                kind: "ITEM" | "LOCATION" | "MOVEMENT";
+                /** Format: uuid */
+                entityId: string;
+                payload: {
+                    [key: string]: unknown;
+                };
+            }[];
+        };
+        ChangePasswordRequest: {
+            currentPassword: string;
+            /** @description Must differ from the current password */
+            newPassword: string;
+        };
     };
     responses: {
         /** @description OK */
@@ -400,6 +587,17 @@ export interface components {
         /** @description Error */
         Error: {
             headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many attempts. `params.retryAfterSeconds` says when to try again; the `Retry-After` header carries the same value. */
+        RateLimited: {
+            headers: {
+                /** @description Seconds until the next attempt is allowed */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -432,6 +630,7 @@ export interface operations {
             200: components["responses"]["Tokens"];
             400: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
         };
     };
     login: {
@@ -450,6 +649,7 @@ export interface operations {
             200: components["responses"]["Tokens"];
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
         };
     };
     refresh: {
@@ -467,6 +667,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Tokens"];
             401: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
         };
     };
     logout: {
@@ -489,6 +690,50 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    logoutAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
         };
     };
     me: {
@@ -877,6 +1122,131 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    syncPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    syncStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    syncResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    syncEnroll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollResult"];
+                };
+            };
+            409: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    syncPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        ackedSeq?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

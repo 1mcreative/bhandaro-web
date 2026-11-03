@@ -146,6 +146,7 @@
     "NOT_A_STORE_NODE": "This server is a cloud server, not a store computer.",
     "CLOUD_ERROR": "The cloud had a problem. It will be tried again.",
     "BAD_ACK": "The cloud replied in an unexpected way. Sync is paused; contact support.",
-    "LOCAL_ERROR": "Sync hit a problem on this computer. It will be tried again."
+    "LOCAL_ERROR": "Sync hit a problem on this computer. It will be tried again.",
+    "RATE_LIMITED": "Too many attempts. Please wait {{retryAfterSeconds}} seconds and try again."
   }
 }
