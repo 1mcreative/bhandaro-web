@@ -29,6 +29,9 @@ i18n.use(initReactI18next).init({
 });
 document.documentElement.lang = i18n.language;
 
+/** Formatting locale: plain "hi" would use US formats; Hindi users expect India's (lakh grouping, dd/mm/yyyy). */
+export const intlLocale = (lang: string) => (lang === "hi" ? "hi-IN" : lang);
+
 export function setLanguage(l: string) {
   i18n.changeLanguage(l);
   document.documentElement.lang = l;

@@ -1,128 +1,156 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, call } from "../api";
+import { api, call } from "../api";
 import type { components } from "../api-types";
 import { useAuth } from "../auth";
-import { ErrorNote, Field, useNumber } from "../components/ui";
+import FirstRun from "../components/FirstRun";
+import QuickMove, { type Mode, type Pending } from "../components/QuickMove";
+import { useToast } from "../components/Toast";
+import { ErrorNote, useDateTime, useNumber, useUnit } from "../components/ui";
+import { errorMessage } from "../errors";
 
-type Reason = components["schemas"]["Reason"];
-const REASONS: Reason[] = ["RECEIVE", "SALE", "WASTE", "ADJUST"];
-const QTY = /^-?\d+(\.\d{1,3})?$/; // matches the API: up to 3 decimals, no exponent forms
+type Item = components["schemas"]["Item"];
+type Movement = components["schemas"]["Movement"];
+
+const VERB: Record<Mode, string> = { SALE: "sold", RECEIVE: "received", WASTE: "wasted", ADJUST: "adjusted" };
 
 export default function Stock() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { can } = useAuth();
   const num = useNumber();
+  const unitLabel = useUnit();
+  const dt = useDateTime();
   const qc = useQueryClient();
-  const [itemId, setItemId] = useState("");
-  const [locationId, setLocationId] = useState("");
-  const [reason, setReason] = useState<Reason>("RECEIVE");
-  const [qty, setQty] = useState("");
-  const [done, setDone] = useState<number | null>(null);
-
-  // The key belongs to a *change* (item|location|reason|quantity), not to the form. After a timeout the server may have
-  // applied it, so the same change always retries with the same key, even if the user edits and restores the fields.
-  // Dropped only when the server decided (success or a 4xx); a different change gets a new key.
-  const pending = useRef<{ fp: string; key: string } | null>(null);
-  const keyFor = (fp: string) => {
-    if (pending.current?.fp !== fp) pending.current = { fp, key: crypto.randomUUID() };
-    return pending.current.key;
-  };
-  const edit = <T,>(set: (v: T) => void) => (v: T) => { setDone(null); set(v); };
+  const toast = useToast();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<{ itemId: string; mode: Mode } | null>(null);
+  const pending = useRef<Pending>(null); // retry key of the change in progress; outlives the panel
 
   const items = useQuery({ queryKey: ["items"], queryFn: () => call(api.GET("/items", { params: { query: { limit: 500 } } })) });
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => call(api.GET("/locations")) });
   const levels = useQuery({ queryKey: ["levels"], queryFn: () => call(api.GET("/stock")) });
+  const low = useQuery({ queryKey: ["low"], queryFn: () => call(api.GET("/stock/low")) });
   const history = useQuery({ queryKey: ["movements"], queryFn: () => call(api.GET("/stock/movements", { params: { query: { limit: 50 } } })) });
-
-  const move = useMutation({
-    mutationFn: (sentKey: string) => {
-      const q = Number(qty); // already validated: non-zero, positive unless ADJUST
-      const delta = reason === "RECEIVE" || reason === "ADJUST" ? q : -q;
-      return call(api.POST("/stock/movements", { params: { header: { "Idempotency-Key": sentKey } }, body: { itemId, locationId, delta, reason } }));
-    },
-    onError: (e) => {
-      // the server decided (and rolled back): nothing was applied. Network errors and 5xx keep the key.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) pending.current = null;
-    },
-    onSuccess: (m) => {
-      pending.current = null; // finished: the next identical change is a new change
-      setQty("");
-      setDone(m.qtyAfter);
-      qc.invalidateQueries({ queryKey: ["levels"] });
-      qc.invalidateQueries({ queryKey: ["movements"] });
-    },
-  });
-
-  const itemById = new Map(items.data?.map((i) => [i.id, i]));
-  const locName = new Map(locations.data?.map((l) => [l.id, l.name]));
   const write = can("inventory.write");
-  const valid = QTY.test(qty) && Number(qty) !== 0 && (reason === "ADJUST" || Number(qty) > 0);
+
+  const byItem = useMemo(() => {
+    const m = new Map<string, { total: number; byLoc: Map<string, number> }>();
+    for (const l of levels.data ?? []) {
+      const e = m.get(l.itemId) ?? { total: 0, byLoc: new Map() };
+      e.total += l.qty;
+      e.byLoc.set(l.locationId, l.qty);
+      m.set(l.itemId, e);
+    }
+    return m;
+  }, [levels.data]);
+  const status = useMemo(() => new Map((low.data ?? []).map((l) => [l.itemId, l.status])), [low.data]);
+  const itemById = useMemo(() => new Map((items.data ?? []).map((i) => [i.id, i])), [items.data]);
+  const locName = new Map((locations.data ?? []).map((l) => [l.id, l.name]));
+
+  const needle = q.trim().toLowerCase();
+  const sorted = useMemo(() => [...(items.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [items.data]);
+  const shown = sorted.filter((i) => !needle || i.name.toLowerCase().includes(needle) || i.sku.toLowerCase().includes(needle) || (i.barcode ?? "").toLowerCase().includes(needle));
+  const attention = (low.data ?? []).map((l) => itemById.get(l.itemId)).filter((i): i is Item => !!i);
+
+  const refresh = () => ["levels", "movements", "low"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+
+  async function undo(id: string) {
+    try {
+      await call(api.POST("/stock/movements/{id}/undo", { params: { path: { id }, header: { "Idempotency-Key": crypto.randomUUID() } } }));
+      toast({ text: t("stock.undone") });
+      refresh();
+    } catch (e) {
+      toast({ text: errorMessage(t, e), kind: "error" });
+    }
+  }
+
+  function done(item: Item, mode: Mode, m: Movement, delta: number) {
+    const before = byItem.get(item.id)?.total ?? 0;
+    toast({
+      text: t(`stock.${VERB[mode]}`, { qty: num(Math.abs(delta)), unit: unitLabel(item.unit), name: item.name, after: `${num(before + delta)} ${unitLabel(item.unit)}` }),
+      action: { label: t("stock.undo"), run: () => undo(m.movementId) },
+    });
+    setOpen(null);
+    refresh();
+  }
+
+  const card = (i: Item, showCode = true) => {
+    const e = byItem.get(i.id);
+    const s = status.get(i.id);
+    const isOpen = open?.itemId === i.id;
+    return (
+      <li key={i.id} className="item-card">
+        <div className="item-top">
+          <div>
+            <div className="item-name">{i.name}</div>
+            {showCode && <small className="muted">{i.sku}{e && e.byLoc.size > 1 ? " · " + [...e.byLoc].map(([l, v]) => `${locName.get(l) ?? ""} ${num(v)}`).join(" · ") : ""}</small>}
+          </div>
+          <div className="item-qty">
+            {num(e?.total ?? 0)} <small>{unitLabel(i.unit)}</small>
+            {s === "OUT" && <span className="badge out">{t("stock.out")}</span>}
+            {s === "LOW" && <span className="badge">{t("stock.low")}</span>}
+          </div>
+        </div>
+        {write && !isOpen && (
+          <div className="item-actions">
+            <button onClick={() => setOpen({ itemId: i.id, mode: "SALE" })}>{t("stock.sell")}</button>
+            <button className="ghost" onClick={() => setOpen({ itemId: i.id, mode: "RECEIVE" })}>{t("stock.stockIn")}</button>
+            <details>
+              <summary>{t("stock.more")}</summary>
+              <div className="item-actions">
+                <button className="ghost" onClick={() => setOpen({ itemId: i.id, mode: "WASTE" })}>{t("stock.waste")}</button>
+                <button className="ghost" onClick={() => setOpen({ itemId: i.id, mode: "ADJUST" })}>{t("stock.correct")}</button>
+              </div>
+            </details>
+          </div>
+        )}
+        {isOpen && (
+          <QuickMove item={i} locations={locations.data ?? []} byLoc={e?.byLoc ?? new Map()} mode={open!.mode} pending={pending}
+            onClose={() => setOpen(null)} onDone={(m, d) => done(i, open!.mode, m, d)} />
+        )}
+      </li>
+    );
+  };
+
+  const loaded = items.isSuccess && locations.isSuccess;
+  const undone = new Set((history.data ?? []).map((h) => h.reversesMovementId).filter(Boolean));
 
   return (
     <>
       <h1>{t("stock.title")}</h1>
-      {write && (
-        <form className="card grid" onSubmit={(e: FormEvent) => { e.preventDefault(); if (valid) move.mutate(keyFor(`${itemId}|${locationId}|${reason}|${Number(qty)}`)); }}>
-          <h2>{t("stock.move")}</h2>
-          <Field label={t("stock.item")}>
-            <select value={itemId} onChange={(e) => edit(setItemId)(e.target.value)} required>
-              <option value="">{t("stock.choose")}</option>
-              {items.data?.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.sku})</option>)}
-            </select>
-          </Field>
-          <Field label={t("stock.location")}>
-            <select value={locationId} onChange={(e) => edit(setLocationId)(e.target.value)} required>
-              <option value="">{t("stock.choose")}</option>
-              {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </Field>
-          <Field label={t("stock.reason")}>
-            <select value={reason} onChange={(e) => edit(setReason)(e.target.value as Reason)}>
-              {REASONS.map((r) => <option key={r} value={r}>{t(`stock.reasons.${r}`)}</option>)}
-            </select>
-          </Field>
-          <Field label={t("stock.quantity")} hint={reason === "ADJUST" ? t("stock.quantityAdjustHint") : undefined}>
-            <input type="number" step="0.001" min={reason === "ADJUST" ? undefined : "0"} inputMode="decimal" value={qty} onChange={(e) => edit(setQty)(e.target.value)} required />
-          </Field>
-          {qty !== "" && !valid && <p className="note error">{t("stock.invalidQty")}</p>}
-          <ErrorNote error={move.error} />
-          <p role="status" className={done !== null ? "note ok" : "sr"}>{done !== null ? t("stock.success", { qty: num(done) }) : ""}</p>
-          <button type="submit" disabled={move.isPending || !valid}>{t("stock.submit")}</button>
-        </form>
-      )}
-
-      <h2>{t("stock.levels")}</h2>
-      <ErrorNote error={levels.error ?? items.error ?? locations.error ?? history.error} />
-      {levels.isPending ? <p>{t("common.loading")}</p> : levels.data?.length === 0 ? <p className="muted">{t("common.empty")}</p> : (
-        <div className="scroll"><table>
-          <thead><tr><th>{t("stock.item")}</th><th>{t("stock.location")}</th><th className="num">{t("stock.qty")}</th></tr></thead>
-          <tbody>{levels.data?.map((l) => {
-            const it = itemById.get(l.itemId);
-            const low = it?.lowStockThreshold != null && l.qty <= it.lowStockThreshold;
-            return (
-              <tr key={l.itemId + l.locationId}>
-                <td>{it?.name ?? l.itemId}</td><td>{locName.get(l.locationId) ?? l.locationId}</td>
-                <td className="num">{num(l.qty)} {it?.unit} {low && <span className="badge">{t("stock.low")}</span>}</td>
-              </tr>);
-          })}</tbody>
-        </table></div>
-      )}
-
-      <h2>{t("stock.history")}</h2>
-      {history.data && history.data.length > 0 && (
-        <div className="scroll"><table>
-          <thead><tr><th>{t("stock.when")}</th><th>{t("stock.item")}</th><th>{t("stock.location")}</th><th>{t("stock.reason")}</th><th className="num">{t("stock.change")}</th><th className="num">{t("stock.after")}</th></tr></thead>
-          <tbody>{history.data.map((m) => (
-            <tr key={m.seq}>
-              <td>{new Date(m.createdAt).toLocaleString(i18n.language)}</td>
-              <td>{itemById.get(m.itemId)?.name ?? m.itemId}</td><td>{locName.get(m.locationId) ?? m.locationId}</td>
-              <td>{t(`stock.reasonShort.${m.reason}`)}</td>
-              <td className="num">{m.delta > 0 ? "+" : ""}{num(m.delta)}</td><td className="num">{num(m.qtyAfter)}</td>
-            </tr>))}
-          </tbody>
-        </table></div>
+      <ErrorNote error={items.error ?? locations.error ?? levels.error ?? low.error} />
+      {!loaded ? <p>{t("common.loading")}</p> : items.data.length === 0 ? (
+        write ? <FirstRun locations={locations.data ?? []} /> : <p className="muted">{t("common.empty")}</p>
+      ) : (
+        <>
+          <div className="searchbar">
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("stock.searchPlaceholder")} aria-label={t("common.search")} style={{ width: "100%" }} />
+          </div>
+          {attention.length > 0 && !needle && (
+            <section className="card attention" aria-label={t("stock.needsAttention")}>
+              <h2>{t("stock.needsAttention")} ({attention.length})</h2>
+              <ul className="cards">{attention.map((i) => card(i, false))}</ul>
+            </section>
+          )}
+          {shown.length === 0 ? <p className="muted">{t("stock.noResults")}</p> : <ul className="cards">{shown.map((i) => card(i))}</ul>}
+          <details className="card">
+            <summary>{t("stock.historyToggle")}</summary>
+            {history.data?.length ? (
+              <div className="scroll"><table>
+                <thead><tr><th>{t("stock.when")}</th><th>{t("stock.item")}</th><th>{t("stock.reason")}</th><th className="num">{t("stock.change")}</th></tr></thead>
+                <tbody>{history.data.map((h) => (
+                  <tr key={h.seq}>
+                    <td>{dt(h.createdAt)}</td>
+                    <td>{itemById.get(h.itemId)?.name ?? h.itemId}</td>
+                    <td>{t(`stock.reasonShort.${h.reason}`)}{undone.has(h.movementId) ? ` (${t("stock.reversed")})` : ""}</td>
+                    <td className="num">{h.delta > 0 ? "+" : ""}{num(h.delta)}</td>
+                  </tr>))}
+                </tbody>
+              </table></div>
+            ) : <p className="muted">{t("common.empty")}</p>}
+          </details>
+        </>
       )}
     </>
   );

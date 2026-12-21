@@ -136,6 +136,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Owner/admin sets a new password for a user they manage (forgotten staff password). Ends that user's sessions. Not for your own password (use /me/password). */
+        post: operations["resetUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}": {
         parameters: {
             query?: never;
@@ -201,6 +218,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCategories"];
+        put?: never;
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateCategory"];
+        post?: never;
+        /** @description Refused with CATEGORY_IN_USE while live items use it. */
+        delete: operations["deleteCategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/locations": {
         parameters: {
             query?: never;
@@ -249,6 +299,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stock/low": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Items out of stock (stocked before, none left) or at/below their low-stock level, most urgent first. */
+        get: operations["listLowStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stock/movements/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reverses a movement with a new ADJUST movement linked to it (nothing is deleted). Allowed for the person who made it or an owner/admin, once, within 24 hours, never on an undo. Goes through the no-oversell guard (undoing a delivery that was already sold gives STOCK_INSUFFICIENT). */
+        post: operations["undoMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stock/movements": {
         parameters: {
             query?: never;
@@ -260,6 +344,57 @@ export interface paths {
         put?: never;
         /** @description Never oversells. Retrying with the same Idempotency-Key and body returns the first result. */
         post: operations["moveStock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/items.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description CSV: sku, name, unit, category, barcode, low_stock_threshold, quantity. Text cells that could run as spreadsheet formulas are prefixed with an apostrophe. */
+        get: operations["exportItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/movements.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description CSV stock history. Optional from/to narrow the range; more than 100,000 rows gives 413 EXPORT_TOO_LARGE. */
+        get: operations["exportMovements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/import/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Body is the CSV text (UTF-8, up to 2 MB / 5,000 rows). Columns (any order, header required, only name is required): sku, name, unit, category, barcode, low_stock_threshold, opening_quantity, location. A row whose SKU exists updates that item; opening_quantity is applied only to items created by this import, never again. dryRun=true (default) only reports. A real run (dryRun=false) needs an Idempotency-Key and is all-or-nothing: any bad row gives 422 IMPORT_INVALID with params.errors [{line, field, code}] and nothing is imported. */
+        post: operations["importItems"];
         delete?: never;
         options?: never;
         head?: never;
@@ -356,7 +491,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Error: {
-            /** @description Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED */
+            /** @description Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED, MOVEMENT_NOT_FOUND, CANNOT_UNDO, ALREADY_UNDONE, UNDO_WINDOW_PASSED, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_IN_USE, IMPORT_INVALID, IMPORT_MISSING_NAME_COLUMN, IMPORT_NOT_CSV, IMPORT_TOO_LARGE, EXPORT_TOO_LARGE */
             code: string;
             params?: {
                 [key: string]: unknown;
@@ -387,6 +522,8 @@ export interface components {
             expiresIn: number;
         };
         Me: {
+            email: string;
+            tenantName: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -431,11 +568,14 @@ export interface components {
             at: string;
         };
         ItemInput: {
-            sku: string;
+            /** @description Optional. Left out, a short unique code (I-XXXXXX) is generated; on update, left out keeps the current one. */
+            sku?: string | null;
             name: string;
             unit: string;
             barcode?: string | null;
             lowStockThreshold?: number | null;
+            /** Format: uuid */
+            categoryId?: string | null;
         };
         Item: {
             /** Format: uuid */
@@ -445,6 +585,8 @@ export interface components {
             unit: string;
             barcode?: string | null;
             lowStockThreshold?: number | null;
+            /** Format: uuid */
+            categoryId?: string | null;
             version: number;
         };
         LocationInput: {
@@ -504,6 +646,11 @@ export interface components {
             actorUserId: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: uuid
+             * @description Set on an undo entry: the movement it reverses
+             */
+            reversesMovementId?: string | null;
         };
         PairRequest: {
             cloudUrl: string;
@@ -572,6 +719,46 @@ export interface components {
             currentPassword: string;
             /** @description Must differ from the current password */
             newPassword: string;
+        };
+        CategoryInput: {
+            name: string;
+        };
+        Category: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version: number;
+        };
+        LowStock: {
+            /** Format: uuid */
+            itemId: string;
+            name: string;
+            unit: string;
+            /** @description Total across all locations */
+            qty: number;
+            threshold?: number | null;
+            /** @enum {string} */
+            status: "LOW" | "OUT";
+        };
+        ResetPasswordRequest: {
+            newPassword: string;
+        };
+        ImportResult: {
+            dryRun: boolean;
+            created: number;
+            updated: number;
+            /** @description Items created with an opening quantity */
+            openingStock: number;
+            categoriesCreated: number;
+            /** @description Rows with an opening quantity for items that already existed (ignored) */
+            openingStockSkipped: number;
+            errors: {
+                /** @description Line in the file (the header is line 1) */
+                line: number;
+                field: string;
+                /** @enum {string} */
+                code: "REQUIRED" | "TOO_LONG" | "DUPLICATE_IN_FILE" | "INVALID_NUMBER" | "NOT_FOUND";
+            }[];
         };
     };
     responses: {
@@ -805,6 +992,33 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    resetUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     updateUser: {
         parameters: {
             query?: never;
@@ -954,6 +1168,101 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted (soft) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listLocations: {
         parameters: {
             query?: never;
@@ -1070,6 +1379,53 @@ export interface operations {
             };
         };
     };
+    listLowStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LowStock"][];
+                };
+            };
+        };
+    };
+    undoMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Movement"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listMovements: {
         parameters: {
             query?: {
@@ -1121,6 +1477,81 @@ export interface operations {
             400: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    exportMovements: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            413: components["responses"]["Error"];
+        };
+    };
+    importItems: {
+        parameters: {
+            query?: {
+                dryRun?: boolean;
+            };
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

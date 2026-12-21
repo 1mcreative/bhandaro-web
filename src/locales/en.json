@@ -28,7 +28,18 @@
     "yes": "Yes",
     "no": "No",
     "saved": "Saved.",
-    "mainNav": "Main"
+    "mainNav": "Main",
+    "confirm": "Confirm",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signedInAs": "Signed in as {{email}} · {{role}}",
+    "server": "Server: {{host}}",
+    "close": "Close",
+    "search": "Search",
+    "optional": "optional",
+    "retry": "Try again",
+    "saving": "Saving…",
+    "required": "required"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -41,7 +52,9 @@
     "createAccount": "Create account",
     "haveAccount": "Already have an account? Log in",
     "noAccount": "New here? Create an account",
-    "sessionNote": "For your safety you stay logged in only until you reload this page."
+    "sessionNote": "For your safety you stay logged in only until you reload this page.",
+    "sessionToast": "You stay logged in until you reload or close this page.",
+    "passwordCount": "{{n}} of 10 characters"
   },
   "items": {
     "title": "Items",
@@ -51,7 +64,30 @@
     "unit": "Unit",
     "barcode": "Barcode",
     "lowStock": "Low-stock level",
-    "lowStockHint": "Warn when stock is at or below this"
+    "lowStockHint": "Warn when stock is at or below this",
+    "code": "Code",
+    "codeHint": "Optional. Leave empty and we will make one.",
+    "category": "Category",
+    "noCategory": "No category",
+    "newCategory": "New category…",
+    "newCategoryName": "Category name",
+    "export": "Download items (CSV)",
+    "exportHistory": "Download stock history (CSV)",
+    "import": "Import from spreadsheet (CSV)",
+    "importHint": "Columns: name (required), unit, sku, category, barcode, low_stock_threshold, opening_quantity, location. Save your spreadsheet as CSV (UTF-8).",
+    "importPreviewTitle": "Check before importing",
+    "importSummary": "{{created}} new, {{updated}} updated",
+    "importOpening": "{{n}} with opening stock",
+    "importCategories": "{{n}} new categories",
+    "importSkipped": "{{n}} rows had opening stock for items that already exist: ignored.",
+    "importProblems": "These rows have problems. Nothing is imported until they are fixed.",
+    "importConfirm": "Import",
+    "importDone": "Imported: {{created}} new, {{updated}} updated.",
+    "line": "Line {{line}}",
+    "searchPlaceholder": "Search items",
+    "added": "Saved {{name}}.",
+    "deleted": "Deleted {{name}}.",
+    "moreDetails": "More details"
   },
   "locations": {
     "title": "Locations",
@@ -90,7 +126,41 @@
       "WASTE": "Wasted",
       "ADJUST": "Correction"
     },
-    "invalidQty": "Enter a valid quantity: up to 3 decimals, and negative only for corrections."
+    "invalidQty": "Enter a valid quantity: up to 3 decimals, and negative only for corrections.",
+    "sell": "Sell",
+    "stockIn": "Stock in",
+    "more": "More",
+    "waste": "Wasted / lost",
+    "correct": "Correct",
+    "searchPlaceholder": "Search by name, code or barcode",
+    "needsAttention": "Needs attention",
+    "out": "Out",
+    "inStock": "In stock",
+    "noResults": "No items match.",
+    "none": "none yet",
+    "confirmSale": "Sell {{qty}} {{unit}}",
+    "confirmReceive": "Add {{qty}} {{unit}}",
+    "confirmWaste": "Record {{qty}} {{unit}} as wasted",
+    "confirmAdjust": "Correct by {{qty}} {{unit}}",
+    "saving": "Saving…",
+    "tryAgain": "Try again",
+    "notSaved": "Your change was NOT saved. It is safe to try again: it will not be counted twice.",
+    "sellInstead": "Sell {{qty}} {{unit}} instead",
+    "sold": "Sold {{qty}} {{unit}} of {{name}}. Now {{after}}.",
+    "received": "Added {{qty}} {{unit}} of {{name}}. Now {{after}}.",
+    "wasted": "Recorded {{qty}} {{unit}} of {{name}} as wasted. Now {{after}}.",
+    "adjusted": "Corrected {{name}} by {{qty}} {{unit}}. Now {{after}}.",
+    "undo": "Undo",
+    "undone": "Undone.",
+    "reversed": "undone",
+    "cancel": "Cancel",
+    "quantityLabel": "How many?",
+    "decrease": "Fewer",
+    "increase": "More",
+    "atLocation": "At",
+    "total": "Total",
+    "historyToggle": "Recent changes",
+    "correctionHint": "Use a minus sign to take stock away"
   },
   "users": {
     "title": "Users",
@@ -104,7 +174,15 @@
       "ADMIN": "Admin",
       "WRITER": "Writer",
       "READER": "Reader"
-    }
+    },
+    "resetPassword": "Reset password",
+    "newPassword": "New password",
+    "resetDone": "Password changed for {{email}}. They must log in again.",
+    "confirmDeactivateTitle": "Deactivate {{email}}?",
+    "confirmDeactivate": "They will be logged out and cannot log in until you activate them again.",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "you": "you"
   },
   "errors": {
     "UNKNOWN": "Something went wrong. Please try again.",
@@ -147,6 +225,53 @@
     "CLOUD_ERROR": "The cloud had a problem. It will be tried again.",
     "BAD_ACK": "The cloud replied in an unexpected way. Sync is paused; contact support.",
     "LOCAL_ERROR": "Sync hit a problem on this computer. It will be tried again.",
-    "RATE_LIMITED": "Too many attempts. Please wait {{retryAfterSeconds}} seconds and try again."
+    "RATE_LIMITED": "Too many attempts. Please wait {{retryAfterSeconds}} seconds and try again.",
+    "MOVEMENT_NOT_FOUND": "That change was not found.",
+    "CANNOT_UNDO": "An undo cannot be undone. Make a new change instead.",
+    "ALREADY_UNDONE": "This change was already undone.",
+    "UNDO_WINDOW_PASSED": "Changes can only be undone within 24 hours. Make a correction instead.",
+    "CATEGORY_NOT_FOUND": "Category not found.",
+    "CATEGORY_NAME_TAKEN": "A category with this name already exists.",
+    "CATEGORY_IN_USE": "Items still use this category. Move them first.",
+    "IMPORT_INVALID": "The file has problems. Nothing was imported; fix the rows listed and try again.",
+    "IMPORT_MISSING_NAME_COLUMN": "The file needs a \"name\" column.",
+    "IMPORT_NOT_CSV": "This does not look like a CSV file.",
+    "IMPORT_TOO_LARGE": "The file is too big (up to 5,000 rows).",
+    "EXPORT_TOO_LARGE": "Too much data to export at once. Choose a shorter date range."
+  },
+  "units": {
+    "pcs": "pieces",
+    "kg": "kg",
+    "g": "g",
+    "L": "litres",
+    "ml": "ml",
+    "packet": "packets",
+    "dozen": "dozen",
+    "box": "boxes",
+    "bag": "bags",
+    "bottle": "bottles",
+    "can": "cans",
+    "other": "Other…"
+  },
+  "firstRun": {
+    "title": "Welcome! Let's add your first item",
+    "intro": "Tell us what you keep and how much you have now. You can add more later, or import a spreadsheet from the Items page.",
+    "name": "What is it called?",
+    "namePlaceholder": "e.g. Rice",
+    "unit": "Measured in",
+    "quantity": "How much do you have now?",
+    "place": "Where do you keep it?",
+    "placePlaceholder": "e.g. Kitchen store",
+    "submit": "Add item",
+    "added": "Added {{name}}."
+  },
+  "import": {
+    "rowErrors": {
+      "REQUIRED": "{{field}} is required",
+      "TOO_LONG": "{{field}} is too long",
+      "DUPLICATE_IN_FILE": "{{field}} appears twice in the file",
+      "INVALID_NUMBER": "{{field}} is not a valid number",
+      "NOT_FOUND": "{{field}} does not exist"
+    }
   }
 }
