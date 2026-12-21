@@ -1,5 +1,5 @@
 openapi: 3.1.0
-info: { title: Bhandaro API, version: 0.3.0 }
+info: { title: Bhandaro API, version: 0.4.0 }
 servers: [{ url: /api/v1 }]
 security: [{ bearer: [] }]
 paths:
@@ -52,6 +52,13 @@ paths:
       description: Requires users.manage; admins may only create WRITER or READER
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateUserRequest" } } } }
       responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }, "400": { $ref: "#/components/responses/Error" }, "403": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /users/{id}/password:
+    post:
+      operationId: resetUserPassword
+      description: Owner/admin sets a new password for a user they manage (forgotten staff password). Ends that user's sessions. Not for your own password (use /me/password).
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ResetPasswordRequest" } } } }
+      responses: { "204": { description: Changed }, "400": { $ref: "#/components/responses/Error" }, "403": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" } }
   /users/{id}:
     put:
       operationId: updateUser
@@ -87,6 +94,25 @@ paths:
       operationId: deleteItem
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "204": { description: Deleted (soft) }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /categories:
+    get:
+      operationId: listCategories
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Category" } } } } } }
+    post:
+      operationId: createCategory
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CategoryInput" } } } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Category" } } } }, "409": { $ref: "#/components/responses/Error" } }
+  /categories/{id}:
+    put:
+      operationId: updateCategory
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CategoryInput" } } } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Category" } } } }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: deleteCategory
+      description: Refused with CATEGORY_IN_USE while live items use it.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "204": { description: Deleted (soft) }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
   /locations:
     get:
       operationId: listLocations
@@ -112,6 +138,19 @@ paths:
         - { name: itemId, in: query, schema: { type: string, format: uuid } }
         - { name: locationId, in: query, schema: { type: string, format: uuid } }
       responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/StockLevel" } } } } } }
+  /stock/low:
+    get:
+      operationId: listLowStock
+      description: Items out of stock (stocked before, none left) or at/below their low-stock level, most urgent first.
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LowStock" } } } } } }
+  /stock/movements/{id}/undo:
+    post:
+      operationId: undoMovement
+      description: "Reverses a movement with a new ADJUST movement linked to it (nothing is deleted). Allowed for the person who made it or an owner/admin, once, within 24 hours, never on an undo. Goes through the no-oversell guard (undoing a delivery that was already sold gives STOCK_INSUFFICIENT)."
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 100 } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Movement" } } } }, "403": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
   /stock/movements:
     post:
       operationId: moveStock
@@ -126,6 +165,28 @@ paths:
         - { name: before, in: query, schema: { type: integer, format: int64 } }
         - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
       responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LedgerEntry" } } } } } }
+  /export/items.csv:
+    get:
+      operationId: exportItems
+      description: "CSV: sku, name, unit, category, barcode, low_stock_threshold, quantity. Text cells that could run as spreadsheet formulas are prefixed with an apostrophe."
+      responses: { "200": { description: CSV file, content: { text/csv: { schema: { type: string } } } } }
+  /export/movements.csv:
+    get:
+      operationId: exportMovements
+      description: "CSV stock history. Optional from/to narrow the range; more than 100,000 rows gives 413 EXPORT_TOO_LARGE."
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses: { "200": { description: CSV file, content: { text/csv: { schema: { type: string } } } }, "413": { $ref: "#/components/responses/Error" } }
+  /import/items:
+    post:
+      operationId: importItems
+      description: "Body is the CSV text (UTF-8, up to 2 MB / 5,000 rows). Columns (any order, header required, only name is required): sku, name, unit, category, barcode, low_stock_threshold, opening_quantity, location. A row whose SKU exists updates that item; opening_quantity is applied only to items created by this import, never again. dryRun=true (default) only reports. A real run (dryRun=false) needs an Idempotency-Key and is all-or-nothing: any bad row gives 422 IMPORT_INVALID with params.errors [{line, field, code}] and nothing is imported."
+      parameters:
+        - { name: dryRun, in: query, schema: { type: boolean, default: true } }
+        - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 100 } }
+      requestBody: { required: true, content: { text/csv: { schema: { type: string } } } }
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ImportResult" } } } }, "400": { $ref: "#/components/responses/Error" }, "413": { $ref: "#/components/responses/Error" }, "422": { $ref: "#/components/responses/Error" } }
   /sync/pair:
     post:
       operationId: syncPair
@@ -176,7 +237,7 @@ components:
       properties:
         code:
           type: string
-          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED"
+          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED, MOVEMENT_NOT_FOUND, CANNOT_UNDO, ALREADY_UNDONE, UNDO_WINDOW_PASSED, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_IN_USE, IMPORT_INVALID, IMPORT_MISSING_NAME_COLUMN, IMPORT_NOT_CSV, IMPORT_TOO_LARGE, EXPORT_TOO_LARGE"
         params: { type: object, additionalProperties: true }
     Role: { type: string, enum: [OWNER, ADMIN, WRITER, READER] }
     Reason: { type: string, enum: [RECEIVE, SALE, WASTE, ADJUST] }
@@ -202,8 +263,10 @@ components:
       properties: { accessToken: { type: string }, refreshToken: { type: string }, expiresIn: { type: integer, format: int64 } }
     Me:
       type: object
-      required: [id, tenantId, role, permissions]
+      required: [id, tenantId, role, permissions, email, tenantName]
       properties:
+        email: { type: string }
+        tenantName: { type: string }
         id: { type: string, format: uuid }
         tenantId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/Role" }
@@ -243,13 +306,14 @@ components:
         at: { type: string, format: date-time }
     ItemInput:
       type: object
-      required: [sku, name, unit]
+      required: [name, unit]
       properties:
-        sku: { type: string, maxLength: 64 }
+        sku: { type: [string, "null"], maxLength: 64, description: "Optional. Left out, a short unique code (I-XXXXXX) is generated; on update, left out keeps the current one." }
         name: { type: string, maxLength: 200 }
         unit: { type: string, maxLength: 16 }
         barcode: { type: [string, "null"], maxLength: 64 }
         lowStockThreshold: { type: [number, "null"], minimum: 0 }
+        categoryId: { type: [string, "null"], format: uuid }
     Item:
       type: object
       required: [id, sku, name, unit, version]
@@ -260,6 +324,7 @@ components:
         unit: { type: string }
         barcode: { type: [string, "null"] }
         lowStockThreshold: { type: [number, "null"] }
+        categoryId: { type: [string, "null"], format: uuid }
         version: { type: integer }
     LocationInput:
       type: object
@@ -306,6 +371,7 @@ components:
         note: { type: [string, "null"] }
         actorUserId: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+        reversesMovementId: { type: [string, "null"], format: uuid, description: "Set on an undo entry: the movement it reverses" }
     PairRequest:
       type: object
       required: [cloudUrl, password, enrollCode]
@@ -359,3 +425,44 @@ components:
       properties:
         currentPassword: { type: string, maxLength: 128 }
         newPassword: { type: string, minLength: 10, maxLength: 128, description: Must differ from the current password }
+    CategoryInput:
+      type: object
+      required: [name]
+      properties: { name: { type: string, maxLength: 100 } }
+    Category:
+      type: object
+      required: [id, name, version]
+      properties: { id: { type: string, format: uuid }, name: { type: string }, version: { type: integer } }
+    LowStock:
+      type: object
+      required: [itemId, name, unit, qty, status]
+      properties:
+        itemId: { type: string, format: uuid }
+        name: { type: string }
+        unit: { type: string }
+        qty: { type: number, description: Total across all locations }
+        threshold: { type: [number, "null"] }
+        status: { type: string, enum: [LOW, OUT] }
+    ResetPasswordRequest:
+      type: object
+      required: [newPassword]
+      properties: { newPassword: { type: string, minLength: 10, maxLength: 128 } }
+    ImportResult:
+      type: object
+      required: [dryRun, created, updated, openingStock, categoriesCreated, openingStockSkipped, errors]
+      properties:
+        dryRun: { type: boolean }
+        created: { type: integer }
+        updated: { type: integer }
+        openingStock: { type: integer, description: Items created with an opening quantity }
+        categoriesCreated: { type: integer }
+        openingStockSkipped: { type: integer, description: Rows with an opening quantity for items that already existed (ignored) }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [line, field, code]
+            properties:
+              line: { type: integer, description: Line in the file (the header is line 1) }
+              field: { type: string }
+              code: { type: string, enum: [REQUIRED, TOO_LONG, DUPLICATE_IN_FILE, INVALID_NUMBER, NOT_FOUND] }

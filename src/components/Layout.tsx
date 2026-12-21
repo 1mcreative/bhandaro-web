@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router-dom";
+import { apiBase } from "../api";
 import { useAuth } from "../auth";
 import { LANGUAGES, setLanguage } from "../i18n";
+
+const apiHost = new URL(apiBase(), location.href).host;
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
@@ -19,14 +22,14 @@ export default function Layout({ children }: { children: ReactNode }) {
         </nav>
         <span className="spacer" />
         <label className="inline">
-          <span className="sr">{t("common.language")}</span>
+          <span className="small muted">{t("common.language")}</span>
           <select value={i18n.language} onChange={(e) => setLanguage(e.target.value)}>
             {Object.entries(LANGUAGES).map(([code, name]) => (
               <option key={code} value={code}>{name}</option>
             ))}
           </select>
         </label>
-        <span className="muted">{me ? t(`users.roles.${me.role}`) : ""}</span>
+        {me && <span className="muted small" title={t("common.server", { host: apiHost })}>{t("common.signedInAs", { email: me.email, role: t(`users.roles.${me.role}`) })} · {me.tenantName}</span>}
         <button className="ghost" onClick={() => logout()}>{t("common.logout")}</button>
       </header>
       <main>{children}</main>

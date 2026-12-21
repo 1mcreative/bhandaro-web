@@ -4,6 +4,10 @@ import { useTranslation } from "react-i18next";
 import { api, call } from "../api";
 import type { components } from "../api-types";
 import { useAuth } from "../auth";
+import { intlLocale } from "../i18n";
+import { ConfirmDialog } from "../components/Confirm";
+import { PasswordInput } from "../components/PasswordInput";
+import ResetPassword from "../components/ResetPassword";
 import { ErrorNote, Field } from "../components/ui";
 
 type Role = components["schemas"]["Role"];
@@ -16,6 +20,8 @@ export default function Users() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("READER");
+  const [resetFor, setResetFor] = useState<{ id: string; email: string } | null>(null);
+  const [deactivate, setDeactivate] = useState<{ id: string; email: string; role: Role } | null>(null);
   const list = useQuery({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) });
 
   const create = useMutation({
@@ -37,7 +43,7 @@ export default function Users() {
         <h2>{t("users.new")}</h2>
         <Field label={t("users.email")}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
         <Field label={t("auth.password")} hint={t("auth.passwordHint")}>
-          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} maxLength={128} />
+          <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
         </Field>
         <Field label={t("users.role")}>
           <select value={role} onChange={(e) => setRole(e.target.value as Role)}>{grantable.map((r) => <option key={r} value={r}>{t(`users.roles.${r}`)}</option>)}</select>
@@ -48,7 +54,7 @@ export default function Users() {
       <ErrorNote error={list.error ?? update.error} />
       {list.isPending ? <p>{t("common.loading")}</p> : (
         <div className="scroll"><table>
-          <thead><tr><th>{t("users.email")}</th><th>{t("users.role")}</th><th>{t("users.active")}</th><th>{t("users.created")}</th></tr></thead>
+          <thead><tr><th>{t("users.email")}</th><th>{t("users.role")}</th><th>{t("users.active")}</th><th>{t("users.created")}</th><th>{t("common.actions")}</th></tr></thead>
           <tbody>{list.data?.map((u) => {
             const self = u.id === me?.id;
             return (
@@ -58,11 +64,17 @@ export default function Users() {
                   onChange={(e) => update.mutate({ id: u.id, role: e.target.value as Role, active: u.active })}>
                   {ROLES.map((r) => <option key={r} value={r}>{t(`users.roles.${r}`)}</option>)}</select></td>
                 <td><input type="checkbox" aria-label={t("users.active")} disabled={self} checked={u.active}
-                  onChange={(e) => update.mutate({ id: u.id, role: u.role, active: e.target.checked })} /></td>
-                <td>{new Date(u.createdAt).toLocaleDateString(i18n.language)}</td>
+                  onChange={(e) => e.target.checked ? update.mutate({ id: u.id, role: u.role, active: true }) : setDeactivate({ id: u.id, email: u.email, role: u.role })} /></td>
+                <td>{new Date(u.createdAt).toLocaleDateString(intlLocale(i18n.language))}</td>
+                <td>{self ? <span className="muted">{t("users.you")}</span> : <button className="ghost" onClick={() => setResetFor({ id: u.id, email: u.email })}>{t("users.resetPassword")}</button>}</td>
               </tr>);
           })}</tbody>
         </table></div>
+      )}
+      {resetFor && <ResetPassword user={resetFor} onClose={() => setResetFor(null)} />}
+      {deactivate && (
+        <ConfirmDialog title={t("users.confirmDeactivateTitle", { email: deactivate.email })} text={t("users.confirmDeactivate")} confirmLabel={t("users.deactivate")} danger
+          onConfirm={() => update.mutate({ id: deactivate.id, role: deactivate.role, active: false })} onClose={() => setDeactivate(null)} />
       )}
     </>
   );

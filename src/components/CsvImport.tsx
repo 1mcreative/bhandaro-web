@@ -1,0 +1,81 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { importCsv, ApiError, type ImportResult } from "../api";
+import { ErrorNote } from "./ui";
+import { useToast } from "./Toast";
+
+type RowError = { line: number; field: string; code: string };
+
+/** Pick a CSV, see what would happen (dry run), then import. One bad row stops the whole file, so nothing is half-imported. */
+export default function CsvImport() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [text, setText] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportResult | null>(null);
+  const [rowErrors, setRowErrors] = useState<RowError[]>([]);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const key = useRef(crypto.randomUUID());
+  const file = useRef<HTMLInputElement>(null);
+
+  const reset = () => { setText(null); setPreview(null); setRowErrors([]); setError(null); if (file.current) file.current.value = ""; };
+
+  async function run(csv: string, dry: boolean) {
+    setBusy(true); setError(null); setRowErrors([]);
+    try {
+      const r = await importCsv(csv, dry, key.current);
+      if (dry) { setPreview(r); setRowErrors(r.errors as RowError[]); return; }
+      toast({ text: t("items.importDone", { created: r.created, updated: r.updated }) });
+      ["items", "levels", "movements", "low", "categories"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      key.current = crypto.randomUUID();
+      reset();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "IMPORT_INVALID") setRowErrors((e.params.errors as RowError[]) ?? []);
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pick(f: File | undefined) {
+    reset();
+    if (!f) return;
+    const csv = await f.text(); // browsers decode as UTF-8; the server also strips an Excel BOM
+    setText(csv);
+    await run(csv, true);
+  }
+
+  return (
+    <details className="card">
+      <summary>{t("items.import")}</summary>
+      <p className="muted">{t("items.importHint")}</p>
+      <input ref={file} type="file" accept=".csv,text/csv" onChange={(e) => pick(e.target.files?.[0])} aria-label={t("items.import")} />
+      {preview && rowErrors.length === 0 && (
+        <div className="note ok" role="status" style={{ marginTop: 12 }}>
+          <strong>{t("items.importPreviewTitle")}</strong>
+          <div>{t("items.importSummary", { created: preview.created, updated: preview.updated })}</div>
+          {preview.openingStock > 0 && <div>{t("items.importOpening", { n: preview.openingStock })}</div>}
+          {preview.categoriesCreated > 0 && <div>{t("items.importCategories", { n: preview.categoriesCreated })}</div>}
+          {preview.openingStockSkipped > 0 && <div>{t("items.importSkipped", { n: preview.openingStockSkipped })}</div>}
+        </div>
+      )}
+      {rowErrors.length > 0 && (
+        <div className="note error" style={{ marginTop: 12 }}>
+          <strong>{t("items.importProblems")}</strong>
+          <ul>{rowErrors.slice(0, 50).map((r, i) => (
+            <li key={i}>{t("items.line", { line: r.line })}: {t(`import.rowErrors.${r.code}`, { field: r.field, defaultValue: r.code })}</li>
+          ))}</ul>
+        </div>
+      )}
+      {rowErrors.length === 0 && <ErrorNote error={error} />}
+      {text !== null && preview && rowErrors.length === 0 && (
+        <div className="row" style={{ marginTop: 12 }}>
+          <button disabled={busy} onClick={() => run(text, false)}>{busy ? t("common.saving") : t("items.importConfirm")}</button>
+          <button className="ghost" onClick={reset}>{t("common.cancel")}</button>
+        </div>
+      )}
+    </details>
+  );
+}

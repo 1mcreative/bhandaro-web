@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth";
+import { PasswordInput } from "../components/PasswordInput";
 import { ErrorNote, Field } from "../components/ui";
 import { LANGUAGES, setLanguage } from "../i18n";
 
@@ -43,11 +44,10 @@ export default function Login() {
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
         <Field label={t("auth.password")} hint={mode === "register" ? t("auth.passwordHint") : undefined}>
-          <input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password}
-            onChange={(e) => setPassword(e.target.value)} required minLength={mode === "register" ? 10 : 1} maxLength={128} />
+          <PasswordInput value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} min={mode === "register" ? 10 : 1} />
         </Field>
         <ErrorNote error={error} />
-        <button type="submit" disabled={busy}>{mode === "login" ? t("auth.signIn") : t("auth.createAccount")}</button>
+        <button type="submit" disabled={busy}>{busy ? t("common.saving") : mode === "login" ? t("auth.signIn") : t("auth.createAccount")}</button>
         <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
           {mode === "login" ? t("auth.noAccount") : t("auth.haveAccount")}
         </button>

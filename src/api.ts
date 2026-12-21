@@ -1,9 +1,10 @@
 import createClient from "openapi-fetch";
-import type { paths } from "./api-types";
+import type { components, paths } from "./api-types";
 
 const API_URL: string = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:8080");
 if (import.meta.env.PROD && !API_URL) throw new Error("VITE_API_URL must be set for production builds");
 const BASE = `${API_URL}/api/v1`;
+export const apiBase = () => BASE;
 const BASE_ORIGIN = new URL(BASE, location.href).origin;
 const AUTH_PREFIX = new URL(`${BASE}/auth/`, location.href).pathname;
 
@@ -86,4 +87,36 @@ export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: 
     throw new ApiError(r.response.status, e?.code ?? fallback, e?.params);
   }
   return r.data as T;
+}
+
+/** Raw CSV calls (the generated client only speaks JSON). Same token handling and error shape as `call`. */
+async function raw(path: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await authedFetch(new Request(`${BASE}${path}`, init));
+  } catch {
+    throw new ApiError(0, "NETWORK");
+  }
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}) as { code?: string; params?: Record<string, unknown> });
+    throw new ApiError(res.status, e.code ?? "UNKNOWN", e.params);
+  }
+  return res;
+}
+
+/** Downloads a CSV through the authenticated client and hands it to the browser as a file. */
+export async function downloadCsv(path: string, filename: string) {
+  const blob = await (await raw(path)).blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export type ImportResult = components["schemas"]["ImportResult"];
+export async function importCsv(text: string, dryRun: boolean, key: string): Promise<ImportResult> {
+  const headers: Record<string, string> = { "Content-Type": "text/csv; charset=utf-8" };
+  if (!dryRun) headers["Idempotency-Key"] = key;
+  return (await raw(`/import/items?dryRun=${dryRun}`, { method: "POST", headers, body: text })).json();
 }
