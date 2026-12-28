@@ -752,6 +752,8 @@ export interface components {
             categoriesCreated: number;
             /** @description Rows with an opening quantity for items that already existed (ignored) */
             openingStockSkipped: number;
+            /** @description Column names the import does not know; their values were not used */
+            ignoredColumns: string[];
             errors: {
                 /** @description Line in the file (the header is line 1) */
                 line: number;

@@ -449,7 +449,7 @@ components:
       properties: { newPassword: { type: string, minLength: 10, maxLength: 128 } }
     ImportResult:
       type: object
-      required: [dryRun, created, updated, openingStock, categoriesCreated, openingStockSkipped, errors]
+      required: [dryRun, created, updated, openingStock, categoriesCreated, openingStockSkipped, ignoredColumns, errors]
       properties:
         dryRun: { type: boolean }
         created: { type: integer }
@@ -457,6 +457,7 @@ components:
         openingStock: { type: integer, description: Items created with an opening quantity }
         categoriesCreated: { type: integer }
         openingStockSkipped: { type: integer, description: Rows with an opening quantity for items that already existed (ignored) }
+        ignoredColumns: { type: array, items: { type: string }, description: Column names the import does not know; their values were not used }
         errors:
           type: array
           items:

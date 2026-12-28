@@ -22,7 +22,7 @@ h1 { font-size: 1.5rem; margin: 8px 0 12px; } h2 { font-size: 1.1rem; margin: 20
 .grid > h2, .grid > .note, .grid > .row, .grid > button { grid-column: 1 / -1; }
 .field { display: grid; gap: 4px; } .field > span, .field > label { font-weight: 600; font-size: 0.9rem; }
 input, select, button { font: inherit; min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
-input[type="checkbox"] { min-height: 0; width: 22px; height: 22px; }
+input, select { max-width: 100%; } input[type="checkbox"] { min-height: 0; width: 22px; height: 22px; }
 button { background: var(--accent); color: var(--accent-text); border-color: var(--accent); cursor: pointer; font-weight: 600; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.ghost { background: transparent; color: var(--text); border-color: var(--line); }

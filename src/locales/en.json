@@ -80,6 +80,7 @@
     "importOpening": "{{n}} with opening stock",
     "importCategories": "{{n}} new categories",
     "importSkipped": "{{n}} rows had opening stock for items that already exist: ignored.",
+    "importIgnored": "These columns are not recognised and will be left out: {{columns}}. Check the spelling against the list above.",
     "importProblems": "These rows have problems. Nothing is imported until they are fixed.",
     "importConfirm": "Import",
     "importDone": "Imported: {{created}} new, {{updated}} updated.",

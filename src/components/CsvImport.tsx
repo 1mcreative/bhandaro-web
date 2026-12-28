@@ -20,7 +20,8 @@ export default function CsvImport() {
   const key = useRef(crypto.randomUUID());
   const file = useRef<HTMLInputElement>(null);
 
-  const reset = () => { setText(null); setPreview(null); setRowErrors([]); setError(null); if (file.current) file.current.value = ""; };
+  const clear = () => { setText(null); setPreview(null); setRowErrors([]); setError(null); };
+  const reset = () => { clear(); if (file.current) file.current.value = ""; };
 
   async function run(csv: string, dry: boolean) {
     setBusy(true); setError(null); setRowErrors([]);
@@ -40,7 +41,7 @@ export default function CsvImport() {
   }
 
   async function pick(f: File | undefined) {
-    reset();
+    clear(); // keeps the chosen file name on screen
     if (!f) return;
     const csv = await f.text(); // browsers decode as UTF-8; the server also strips an Excel BOM
     setText(csv);
@@ -60,6 +61,9 @@ export default function CsvImport() {
           {preview.categoriesCreated > 0 && <div>{t("items.importCategories", { n: preview.categoriesCreated })}</div>}
           {preview.openingStockSkipped > 0 && <div>{t("items.importSkipped", { n: preview.openingStockSkipped })}</div>}
         </div>
+      )}
+      {preview && preview.ignoredColumns.length > 0 && (
+        <p className="note error" role="alert" style={{ marginTop: 12 }}>{t("items.importIgnored", { columns: preview.ignoredColumns.join(", ") })}</p>
       )}
       {rowErrors.length > 0 && (
         <div className="note error" style={{ marginTop: 12 }}>
