@@ -1,7 +1,6 @@
 name: pages
 on:
-  push: { branches: [main] }
-  workflow_dispatch:
+  workflow_dispatch:   # by hand only: the site now sells a product, which GitHub Pages does not allow; Render hosts it
 permissions: { contents: read }
 concurrency: { group: pages, cancel-in-progress: false }   # never kill a deploy that is already running
 jobs:

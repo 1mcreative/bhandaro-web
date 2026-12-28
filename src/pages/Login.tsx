@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { serverAwake } from "../api";
 import { useAuth } from "../auth";
 import { PasswordInput } from "../components/PasswordInput";
 import { ErrorNote, Field } from "../components/ui";
@@ -8,12 +9,25 @@ import { LANGUAGES, setLanguage } from "../i18n";
 export default function Login() {
   const { t, i18n } = useTranslation();
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(location.hash === "#/register" ? "register" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [business, setBusiness] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [waking, setWaking] = useState(false);
+  useEffect(() => {
+    const stop = new AbortController();
+    const slow = setTimeout(() => setWaking(true), 2500);
+    serverAwake(stop.signal).then(() => {
+      clearTimeout(slow);
+      if (!stop.signal.aborted) setWaking(false);
+    });
+    return () => {
+      clearTimeout(slow);
+      stop.abort();
+    };
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -47,7 +61,8 @@ export default function Login() {
           <PasswordInput id="login-password" value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} min={mode === "register" ? 10 : 1} />
         </Field>
         <ErrorNote error={error} />
-        <button type="submit" disabled={busy}>{busy ? t("common.saving") : mode === "login" ? t("auth.signIn") : t("auth.createAccount")}</button>
+        {waking && <p className="note" role="status">{t("auth.waking")}</p>}
+        <button type="submit" disabled={busy || waking}>{busy ? t("common.saving") : mode === "login" ? t("auth.signIn") : t("auth.createAccount")}</button>
         <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
           {mode === "login" ? t("auth.noAccount") : t("auth.haveAccount")}
         </button>

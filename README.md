@@ -14,9 +14,13 @@ npm test && npm run build
 - Login tokens are kept in memory only: a page reload logs the user out (deliberate). A stock change that was sent but whose reply was lost cannot be safely re-sent after a reload (its idempotency key is gone): check the history first.
 - Backend must list this site's origin in `CORS_ORIGINS`.
 
-## Deploy (GitHub Pages)
+## Pages
+- `/` and `/hi/`: the product page (`index.html`, `hi/index.html`, `landing/`). Keep both languages in step; a test compares their structure. The pictures in `landing/img` are real screenshots of the app with made-up shop data.
+- `/app/`: the app. `/app/#/register` opens the sign-up form.
+
+## Deploy
+Render builds this repository from the blueprint in `bhandaro-backend/render.yaml`. For any other static host:
 ```bash
 VITE_API_URL=https://your-api.example.com npm run build   # builds ./dist with a CSP allowing only that API
-# publish ./dist (e.g. a GitHub Actions Pages workflow: npm ci && npm test && npm run build, then upload dist/)
 ```
-Production builds fail if `VITE_API_URL` is unset. The API must list the Pages origin (e.g. `https://<user>.github.io`) in `CORS_ORIGINS`.
+Production builds fail if `VITE_API_URL` is unset. The API must list the site's origin in `CORS_ORIGINS`.

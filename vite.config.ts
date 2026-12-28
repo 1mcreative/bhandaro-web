@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
   if (mode === "production" && !api) throw new Error("VITE_API_URL must be set for production builds");
   return {
     base: "./", // relative assets: works on any Pages path; routing is hash-based so no server fallback needed
+    build: { rollupOptions: { input: ["index.html", "hi/index.html", "app/index.html"] } }, // product page (two languages) and the app
     plugins: [
       react(),
       {
