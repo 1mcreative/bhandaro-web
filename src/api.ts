@@ -5,6 +5,18 @@ const API_URL: string = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? 
 if (import.meta.env.PROD && !API_URL) throw new Error("VITE_API_URL must be set for production builds");
 const BASE = `${API_URL}/api/v1`;
 export const apiBase = () => BASE;
+
+/** Free hosting puts the server to sleep; the first request wakes it, which can take a minute or two. Resolves once it answers. */
+export async function serverAwake(signal: AbortSignal, everyMs = 3000): Promise<void> {
+  while (!signal.aborted) {
+    try {
+      if ((await fetch(`${API_URL}/actuator/health/liveness`, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) })).ok) return;
+    } catch {
+      /* asleep or offline: ask again */
+    }
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
 const BASE_ORIGIN = new URL(BASE, location.href).origin;
 const AUTH_PREFIX = new URL(`${BASE}/auth/`, location.href).pathname;
 

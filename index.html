@@ -3,10 +3,97 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bhandaro</title>
+    <title>Bhandaro: stock keeping for small shops, in English and Hindi</title>
+    <meta name="description" content="Count your shop&#x27;s stock from your phone. Record sales and deliveries, see what is running low, undo mistakes. English and Hindi. Free during the pilot." />
+    <meta name="theme-color" content="#1550c4" />
+    <link rel="icon" href="./landing/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./landing/landing.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <a class="skip" href="#what">Skip to content</a>
+    <header class="top">
+      <nav class="wrap" aria-label="Main">
+        <a class="brand" href="./"><img src="./landing/icon.svg" alt="" width="30" height="30" />Bhandaro</a>
+        <a href="#how">How to use it</a>
+        <a class="opt" href="#price">Price</a>
+        <a href="hi/" lang="hi" hreflang="hi">हिन्दी</a>
+        <a href="./app/#/login">Log in</a>
+      </nav>
+      <div class="wrap hero">
+        <div>
+          <h1>Know what is on your shelf without counting it</h1>
+          <p>Tap when you sell, tap when goods arrive. Bhandaro keeps the count for your shop, store room or kitchen, on any phone or computer.</p>
+          <div class="go"><a class="btn" href="./app/#/register">Create your shop</a><a href="#how">See how it works</a></div>
+          <p class="fine">Free during the pilot. Nothing to install.</p>
+        </div>
+        <img class="phone" src="./landing/img/stock-en.webp" width="750" height="1520" alt="The stock list, with toor dal marked low under Needs attention" />
+      </div>
+    </header>
+    <main>
+      <section class="last" id="what">
+        <div class="wrap">
+          <h2>The last piece is sold only once</h2>
+          <p>Two people at two counters can sell from the same stock. If both reach for the last packet at the same moment, one sale goes through and the other person is told straight away.</p>
+          <div class="race">
+            <div class="yes"><h3>Counter 1</h3><strong>Sold</strong><p>Stock is now 0.</p></div>
+            <div class="mid">1 packet left, both tap Sell</div>
+            <div class="no"><h3>Counter 2</h3><strong>Not enough stock</strong><p>Nothing is recorded, so the count stays right.</p></div>
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="wrap pair">
+          <img class="phone" src="./landing/img/sold-en.webp" width="750" height="1520" loading="lazy" alt="Bhandaro on a phone: 2 kg of basmati rice was just sold, 40 kg is left, with an Undo button" />
+          <div>
+            <h2>Made for a busy day</h2>
+            <dl>
+              <dt>Low stock comes first</dt>
+              <dd>Set a warning level for an item. When it reaches that level, it moves to the top of your list.</dd>
+              <dt>Wrong entry? Undo it</dt>
+              <dd>Undo right after a sale, or later from recent changes, within 24 hours. The history keeps both entries.</dd>
+              <dt>Internet dropped in the middle?</dt>
+              <dd>Bhandaro tells you the change may not be saved. Try again, and it is never counted twice.</dd>
+              <dt>Staff see only what they need</dt>
+              <dd>Make someone an admin, let them record stock, or let them only look.</dd>
+              <dt>English or Hindi</dt>
+              <dd>Each person picks a language on their own phone.</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+      <section class="how" id="how">
+        <div class="wrap">
+          <h2>Start in four steps</h2>
+          <p class="lead">You can begin with one item and add the rest later.</p>
+          <ol class="steps">
+            <li><img class="phone" src="./landing/img/create-en.webp" width="750" height="1520" loading="lazy" alt="The form for creating a shop" /><div><h3>Create your shop</h3><p>Enter your shop&#x27;s name, your email and a password of 10 characters or more. Keep the password safe: it cannot be reset by email yet.</p></div></li>
+            <li><img class="phone" src="./landing/img/import-en.webp" width="750" height="1520" loading="lazy" alt="A preview of a CSV file: 3 new items" /><div><h3>Add your items</h3><p>Type the first one in, or bring your whole list from Excel or Google Sheets as a CSV file. You see what will be added before anything is saved.</p></div></li>
+            <li><img class="phone" src="./landing/img/sell-en.webp" width="750" height="1520" loading="lazy" alt="Selling 2 kg of basmati rice" /><div><h3>Sell and stock in</h3><p>Find the item, tap Sell or Stock in, set the quantity and confirm. Use More for wasted goods and corrections.</p></div></li>
+            <li><img class="phone" src="./landing/img/users-en.webp" width="750" height="1520" loading="lazy" alt="The list of users and their roles" /><div><h3>Add your staff</h3><p>Give each person their own login. If they forget the password, you can set a new one.</p></div></li>
+          </ol>
+        </div>
+      </section>
+      <section class="price" id="price">
+        <div class="wrap">
+          <div><h2>Free during the pilot</h2><p>Bhandaro is in its trial stage and costs nothing to use now. Paid plans will come later.</p></div>
+          <a class="btn" href="./app/#/register">Create your shop</a>
+        </div>
+      </section>
+      <section>
+        <div class="wrap">
+          <h2>Good to know</h2>
+          <div class="qa">
+            <details><summary>Does it make bills or handle GST?</summary><p>No. Bhandaro keeps count of stock. Use it next to your billing book or software.</p></details>
+            <details><summary>Can other shops see my stock?</summary><p>No. Each shop&#x27;s data is kept separate, and only people you add can log in to yours.</p></details>
+            <details><summary>Does it work without internet?</summary><p>This website needs internet. A version that runs on a computer inside the shop and sends changes later is built, but is not part of this trial website.</p></details>
+            <details><summary>Why is it slow to open sometimes?</summary><p>The trial runs on a small server that sleeps when nobody is using it. The first visit can take a minute or two. After that it is quick.</p></details>
+            <details><summary>Can I trust it with my real stock?</summary><p>Treat the trial as a trial. Keep your own records too, and download your items and history from the Items page regularly.</p></details>
+            <details><summary>Is there an Android or iPhone app?</summary><p>An Android app is being tested. There is no iPhone app yet. The website works in the browser on both.</p></details>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="end"><div class="wrap"><span>Bhandaro</span><a href="./app/#/login">Log in</a><a href="hi/" lang="hi" hreflang="hi">हिन्दी</a></div></footer>
+    <script type="module" src="./landing/landing.ts"></script>
   </body>
 </html>
