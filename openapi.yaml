@@ -83,13 +83,14 @@ paths:
     post:
       operationId: createItem
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ItemInput" } } } }
-      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Item" } } } }, "409": { $ref: "#/components/responses/Error" } }
+      responses: { "400": { $ref: "#/components/responses/Error" }, "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Item" } } } }, "409": { $ref: "#/components/responses/Error" } }
   /items/{id}:
     put:
       operationId: updateItem
+      description: "The unit cannot change once the item has stock history, nor while other units are kept that were defined for the old one (409 UNIT_IN_USE)."
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ItemInput" } } } }
-      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Item" } } } }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+      responses: { "400": { $ref: "#/components/responses/Error" }, "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Item" } } } }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
     delete:
       operationId: deleteItem
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -143,10 +144,22 @@ paths:
       operationId: listLowStock
       description: Items out of stock (stocked before, none left) or at/below their low-stock level, most urgent first.
       responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LowStock" } } } } } }
+  /stock/expiring:
+    get:
+      operationId: listExpiring
+      description: "Batches that are past their date or get there within `days` (0-365), earliest first. The day is counted in each location's own timezone."
+      parameters: [{ name: days, in: query, schema: { type: integer, default: 7, minimum: 0, maximum: 365 } }]
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Batch" } } } } } }
+  /stock/batches:
+    get:
+      operationId: listBatches
+      description: "Batches of one item in the order they will be used. Stock without a date or batch number is not listed: it is the item's stock minus these."
+      parameters: [{ name: itemId, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Batch" } } } } }, "400": { $ref: "#/components/responses/Error" } }
   /stock/movements/{id}/undo:
     post:
       operationId: undoMovement
-      description: "Reverses a movement with a new ADJUST movement linked to it (nothing is deleted). Allowed for the person who made it or an owner/admin, once, within 24 hours, never on an undo. Goes through the no-oversell guard (undoing a delivery that was already sold gives STOCK_INSUFFICIENT)."
+      description: "Reverses a movement with a new ADJUST movement linked to it (nothing is deleted). Allowed for the person who made it or an owner/admin, once, within 24 hours, never on an undo. Goes through the no-oversell guard (undoing a delivery that was already sold gives STOCK_INSUFFICIENT, or BATCH_INSUFFICIENT when only other batches are left). Stock returns to the batches it came from."
       parameters:
         - { $ref: "#/components/parameters/Id" }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 100 } }
@@ -154,7 +167,7 @@ paths:
   /stock/movements:
     post:
       operationId: moveStock
-      description: Never oversells. Retrying with the same Idempotency-Key and body returns the first result.
+      description: "Never oversells. Retrying with the same Idempotency-Key and body returns the first result. Stock leaves the batch that expires first unless batchId names one; expired stock is sold, and expiredQty says how much. Codes: UNIT_NOT_FOUND, UNIT_NOT_EXACT (more than 3 decimals after conversion), INVALID_BATCH (400); BATCH_NOT_FOUND (404); STOCK_INSUFFICIENT, BATCH_INSUFFICIENT (409)."
       parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 100 } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MovementInput" } } } }
       responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Movement" } } } }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" }, "422": { $ref: "#/components/responses/Error" } }
@@ -181,7 +194,7 @@ paths:
   /import/items:
     post:
       operationId: importItems
-      description: "Body is the CSV text (UTF-8, up to 2 MB / 5,000 rows). Columns (any order, header required, only name is required): sku, name, unit, category, barcode, low_stock_threshold, opening_quantity, location. A row whose SKU exists updates that item; opening_quantity is applied only to items created by this import, never again. dryRun=true (default) only reports. A real run (dryRun=false) needs an Idempotency-Key and is all-or-nothing: any bad row gives 422 IMPORT_INVALID with params.errors [{line, field, code}] and nothing is imported."
+      description: "Body is the CSV text (UTF-8, up to 2 MB / 5,000 rows). Columns (any order, header required, only name is required): sku, name, unit, category, barcode, low_stock_threshold, opening_quantity, location. A row whose SKU exists updates that item; opening_quantity is applied only to items created by this import, never again. dryRun=true (default) only reports. A real run (dryRun=false) needs an Idempotency-Key and is all-or-nothing: any bad row gives 422 IMPORT_INVALID with params.errors [{line, field, code}] and nothing is imported. The unit of an item with stock history cannot change (UNIT_IN_USE)."
       parameters:
         - { name: dryRun, in: query, schema: { type: boolean, default: true } }
         - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 100 } }
@@ -237,7 +250,7 @@ components:
       properties:
         code:
           type: string
-          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED, MOVEMENT_NOT_FOUND, CANNOT_UNDO, ALREADY_UNDONE, UNDO_WINDOW_PASSED, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_IN_USE, IMPORT_INVALID, IMPORT_MISSING_NAME_COLUMN, IMPORT_NOT_CSV, IMPORT_TOO_LARGE, EXPORT_TOO_LARGE"
+          description: "Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED, MOVEMENT_NOT_FOUND, CANNOT_UNDO, ALREADY_UNDONE, UNDO_WINDOW_PASSED, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_IN_USE, IMPORT_INVALID, IMPORT_MISSING_NAME_COLUMN, IMPORT_NOT_CSV, IMPORT_TOO_LARGE, EXPORT_TOO_LARGE, ALT_UNITS_INVALID, UNIT_IN_USE, UNIT_NOT_FOUND, UNIT_NOT_EXACT, INVALID_BATCH, BATCH_NOT_FOUND, BATCH_INSUFFICIENT"
         params: { type: object, additionalProperties: true }
     Role: { type: string, enum: [OWNER, ADMIN, WRITER, READER] }
     Reason: { type: string, enum: [RECEIVE, SALE, WASTE, ADJUST] }
@@ -314,6 +327,26 @@ components:
         barcode: { type: [string, "null"], maxLength: 64 }
         lowStockThreshold: { type: [number, "null"], minimum: 0 }
         categoryId: { type: [string, "null"], format: uuid }
+        altUnits: { type: [array, "null"], maxItems: 10, items: { $ref: "#/components/schemas/AltUnit" }, description: "Left out on update keeps the current ones; [] removes them. A repeated unit or the item's own unit gives 400 ALT_UNITS_INVALID." }
+    AltUnit:
+      type: object
+      required: [unit, factor]
+      properties:
+        unit: { type: string, maxLength: 16 }
+        factor: { type: number, exclusiveMinimum: 0, description: "How many of the item's own unit one of these holds (a 25 kg bag: 25). Up to 6 decimals." }
+    Batch:
+      type: object
+      required: [batchId, itemId, itemName, unit, locationId, qty, expired]
+      properties:
+        batchId: { type: string, format: uuid }
+        itemId: { type: string, format: uuid }
+        itemName: { type: string }
+        unit: { type: string }
+        locationId: { type: string, format: uuid }
+        batchNo: { type: [string, "null"] }
+        expiresOn: { type: [string, "null"], format: date }
+        qty: { type: number }
+        expired: { type: boolean, description: "Past its date. Stock may still be used on the date itself." }
     Item:
       type: object
       required: [id, sku, name, unit, version]
@@ -325,6 +358,7 @@ components:
         barcode: { type: [string, "null"] }
         lowStockThreshold: { type: [number, "null"] }
         categoryId: { type: [string, "null"], format: uuid }
+        altUnits: { type: array, items: { $ref: "#/components/schemas/AltUnit" } }
         version: { type: integer }
     LocationInput:
       type: object
@@ -347,6 +381,10 @@ components:
         delta: { type: number, description: "Signed. RECEIVE > 0, SALE and WASTE < 0, ADJUST any non-zero. Up to 3 decimals." }
         reason: { $ref: "#/components/schemas/Reason" }
         note: { type: [string, "null"], maxLength: 200 }
+        unit: { type: [string, "null"], maxLength: 16, description: "Unit delta is given in: the item's own (default) or one of its altUnits. The server converts." }
+        expiresOn: { type: [string, "null"], format: date, description: "Stock going in only" }
+        batchNo: { type: [string, "null"], maxLength: 64, description: "Stock going in only" }
+        batchId: { type: [string, "null"], format: uuid, description: "Stock going out only: take it from this batch" }
     Movement:
       type: object
       required: [movementId, itemId, locationId, delta, qtyAfter, reason]
@@ -357,6 +395,7 @@ components:
         delta: { type: number }
         qtyAfter: { type: number }
         reason: { $ref: "#/components/schemas/Reason" }
+        expiredQty: { type: [number, "null"], description: "For a SALE: how much of it was past its date. Warn the user." }
     LedgerEntry:
       type: object
       required: [seq, movementId, itemId, locationId, delta, qtyAfter, reason, actorUserId, createdAt]
@@ -372,6 +411,8 @@ components:
         actorUserId: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         reversesMovementId: { type: [string, "null"], format: uuid, description: "Set on an undo entry: the movement it reverses" }
+        enteredDelta: { type: [number, "null"], description: "What was typed, when it was in another unit" }
+        enteredUnit: { type: [string, "null"] }
     PairRequest:
       type: object
       required: [cloudUrl, password, enrollCode]
@@ -466,4 +507,4 @@ components:
             properties:
               line: { type: integer, description: Line in the file (the header is line 1) }
               field: { type: string }
-              code: { type: string, enum: [REQUIRED, TOO_LONG, DUPLICATE_IN_FILE, INVALID_NUMBER, NOT_FOUND] }
+              code: { type: string, enum: [REQUIRED, TOO_LONG, DUPLICATE_IN_FILE, INVALID_NUMBER, NOT_FOUND, UNIT_IN_USE] }

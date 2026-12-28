@@ -9,11 +9,14 @@ import CsvImport from "../components/CsvImport";
 import { useToast } from "../components/Toast";
 import { ErrorNote, Field, useNumber, useUnit } from "../components/ui";
 import { errorMessage } from "../errors";
+import UnitPicker from "../components/UnitPicker";
 import { UNITS } from "../units";
 
 type Item = components["schemas"]["Item"];
-type Draft = { sku: string; name: string; unit: string; barcode: string; low: string; category: string };
-const EMPTY: Draft = { sku: "", name: "", unit: "pcs", barcode: "", low: "", category: "" };
+type Draft = { sku: string; name: string; unit: string; barcode: string; low: string; category: string; alts: Alt[] };
+type Alt = { id: number; unit: string; factor: string };
+const EMPTY: Draft = { sku: "", name: "", unit: "pcs", barcode: "", low: "", category: "", alts: [] };
+let nextAlt = 0; // a stable key per row, so removing one does not mix up the others
 const NEW_CATEGORY = "__new__";
 
 export default function Items() {
@@ -26,7 +29,7 @@ export default function Items() {
   const [editing, setEditing] = useState<Item | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [newCategory, setNewCategory] = useState("");
-  const [custom, setCustom] = useState(false); // unit typed by hand
+  const [form, setForm] = useState(0); // a new number starts the form afresh
   const [asking, setAsking] = useState<Item | null>(null);
   const [q, setQ] = useState("");
   const list = useQuery({ queryKey: ["items"], queryFn: allItems });
@@ -43,7 +46,8 @@ export default function Items() {
         await qc.invalidateQueries({ queryKey: ["categories"] });
       }
       const body = { sku: draft.sku.trim() || null, name: draft.name.trim(), unit: draft.unit.trim(), barcode: draft.barcode.trim() || null,
-        lowStockThreshold: draft.low === "" ? null : Number(draft.low), categoryId };
+        lowStockThreshold: draft.low === "" ? null : Number(draft.low), categoryId,
+        altUnits: draft.alts.map((a) => ({ unit: a.unit.trim(), factor: Number(a.factor) })) };
       return editing
         ? call(api.PUT("/items/{id}", { params: { path: { id: editing.id } }, body }))
         : call(api.POST("/items", { body }));
@@ -60,14 +64,16 @@ export default function Items() {
     onSuccess: (i) => { toast({ text: t("items.deleted", { name: i.name }) }); qc.invalidateQueries({ queryKey: ["items"] }); },
   });
 
-  function cancel() { setEditing(null); setDraft(EMPTY); setNewCategory(""); setCustom(false); }
+  function cancel() { setEditing(null); setDraft(EMPTY); setNewCategory(""); setForm((n) => n + 1); }
   function edit(i: Item) {
     setEditing(i);
-    setCustom(!(UNITS as readonly string[]).includes(i.unit));
-    setDraft({ sku: i.sku, name: i.name, unit: i.unit, barcode: i.barcode ?? "", low: i.lowStockThreshold == null ? "" : String(i.lowStockThreshold), category: i.categoryId ?? "" });
+    setForm((n) => n + 1);
+    setDraft({ sku: i.sku, name: i.name, unit: i.unit, barcode: i.barcode ?? "", low: i.lowStockThreshold == null ? "" : String(i.lowStockThreshold), category: i.categoryId ?? "",
+      alts: (i.altUnits ?? []).map((a) => ({ id: nextAlt++, unit: a.unit, factor: String(a.factor) })) });
     window.scrollTo({ top: 0 });
   }
-  const set = (k: keyof Draft) => (e: { target: { value: string } }) => {
+  const setAlt = (id: number, change: Partial<Alt>) => setDraft((d) => ({ ...d, alts: d.alts.map((a) => (a.id === id ? { ...a, ...change } : a)) }));
+  const set = (k: Exclude<keyof Draft, "alts">) => (e: { target: { value: string } }) => {
     const v = e.target.value;
     setDraft((d) => ({ ...d, [k]: v })); // functional update: never overwrite a concurrent edit with a stale copy
   };
@@ -80,17 +86,11 @@ export default function Items() {
     <>
       <h1>{t("items.title")}</h1>
       {write && (
-        <form className="card grid" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+        <form key={form} className="card grid" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
           <h2>{editing ? t("items.edit") : t("items.new")}</h2>
           <Field label={t("common.name")}><input value={draft.name} onChange={set("name")} required maxLength={200} /></Field>
           <Field label={t("items.unit")}>
-            <select value={custom ? "__other__" : draft.unit} onChange={(e) => {
-              if (e.target.value === "__other__") { setCustom(true); setDraft((d) => ({ ...d, unit: "" })); } else { setCustom(false); set("unit")(e); }
-            }}>
-              {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
-              <option value="__other__">{t("units.other")}</option>
-            </select>
-            {custom && <input aria-label={t("items.unit")} value={draft.unit} onChange={set("unit")} required maxLength={16} />}
+            <UnitPicker label={t("items.unit")} value={draft.unit} onChange={(unit) => setDraft((d) => ({ ...d, unit }))} />
           </Field>
           <Field label={t("items.category")}>
             <select value={draft.category} onChange={set("category")}>
@@ -103,6 +103,24 @@ export default function Items() {
           <Field label={t("items.lowStock")} hint={t("items.lowStockHint")}>
             <input type="number" min="0" step="0.001" inputMode="decimal" value={draft.low} onChange={set("low")} />
           </Field>
+          <details style={{ gridColumn: "1 / -1" }} open={!!editing?.altUnits?.length}>
+            <summary>{t("items.altUnits")}</summary>
+            <div className="stack">
+              <small className="muted">{t("items.altUnitsHint", { unit: unitLabel(draft.unit) })}</small>
+              {draft.alts.map((a) => (
+                <div className="row" key={a.id}>
+                  <UnitPicker label={t("items.altUnitName")} value={a.unit} onChange={(unit) => setAlt(a.id, { unit })} />
+                  <span aria-hidden="true">=</span>
+                  <input type="number" min="0.000001" step="0.000001" inputMode="decimal" required style={{ width: 90 }} aria-label={t("items.altUnitFactor", { unit: unitLabel(draft.unit) })}
+                    value={a.factor} onChange={(e) => setAlt(a.id, { factor: e.target.value })} />
+                  <span>{unitLabel(draft.unit)}</span>
+                  <button type="button" className="ghost" aria-label={t("items.altUnitRemove", { unit: unitLabel(a.unit) })} onClick={() => setDraft((d) => ({ ...d, alts: d.alts.filter((x) => x.id !== a.id) }))}>×</button>
+                </div>
+              ))}
+              {draft.alts.length < 10 && <div className="row"><button type="button" className="ghost" onClick={() => setDraft((d) => ({ ...d, alts: [...d.alts, {
+                id: nextAlt++, factor: "", unit: ["bag", "box", "packet", ...UNITS].find((u) => u !== d.unit && !d.alts.some((a) => a.unit === u)) ?? "" }] }))}>{t("items.altUnitAdd")}</button></div>}
+            </div>
+          </details>
           <details style={{ gridColumn: "1 / -1" }}>
             <summary>{t("items.moreDetails")}</summary>
             <div className="grid">
@@ -132,7 +150,7 @@ export default function Items() {
             <div className="item-top">
               <div>
                 <div className="item-name">{i.name}</div>
-                <small className="muted">{i.sku} · {unitLabel(i.unit)}{i.categoryId && catName.get(i.categoryId) ? ` · ${catName.get(i.categoryId)}` : ""}{i.lowStockThreshold != null ? ` · ${t("items.lowStock")}: ${num(i.lowStockThreshold)}` : ""}</small>
+                <small className="muted">{i.sku} · {unitLabel(i.unit)}{i.categoryId && catName.get(i.categoryId) ? ` · ${catName.get(i.categoryId)}` : ""}{i.lowStockThreshold != null ? ` · ${t("items.lowStock")}: ${num(i.lowStockThreshold)}` : ""}{(i.altUnits ?? []).map((a) => ` · 1 ${unitLabel(a.unit)} = ${num(a.factor, 6)} ${unitLabel(i.unit)}`)}</small>
               </div>
               {write && <div className="row">
                 <button className="ghost" onClick={() => edit(i)}>{t("common.edit")}</button>

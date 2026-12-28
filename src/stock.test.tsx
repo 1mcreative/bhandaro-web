@@ -16,6 +16,8 @@ const LOC = { id: "22222222-2222-2222-2222-222222222222", name: "Main", timezone
 type Posted = { key: string | null; body: any };
 let posts: Posted[];
 let lowRows: unknown[];
+let batchRows: unknown[];
+let altUnits: unknown[];
 let moveResponses: Array<() => Response | Promise<Response>>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -24,6 +26,8 @@ beforeEach(() => {
   posts = [];
   pendingMoves.clear();
   lowRows = [];
+  batchRows = [];
+  altUnits = [];
   i18n.changeLanguage("en");
   setSession({ access: "a", refresh: "r" });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -31,9 +35,10 @@ beforeEach(() => {
     const url = new URL(req.url);
     if (url.pathname.endsWith("/auth/refresh")) return json({ accessToken: "a2", refreshToken: "r2", expiresIn: 600 });
     if (url.pathname.endsWith("/me")) return json({ id: "u", tenantId: "t", role: "OWNER", permissions: ["inventory.read", "inventory.write", "users.manage"] });
-    if (url.pathname.endsWith("/items")) return json([ITEM]);
+    if (url.pathname.endsWith("/items")) return json([{ ...ITEM, altUnits }]);
     if (url.pathname.endsWith("/stock") && req.method === "GET") return json([{ itemId: ITEM.id, locationId: LOC.id, qty: 5 }]);
     if (url.pathname.endsWith("/stock/low")) return json(lowRows);
+    if (/\/stock\/(expiring|batches)$/.test(url.pathname)) return json(batchRows);
     if (url.pathname.endsWith("/locations")) return json([LOC]);
     if (url.pathname.endsWith("/stock/movements") && req.method === "POST") {
       posts.push({ key: req.headers.get("Idempotency-Key"), body: await req.json() });
@@ -278,4 +283,50 @@ test("an item that needs attention is listed once, so its form opens once", asyn
   await screen.findByText("Needs attention (1)");
   await open(user, "Sell");
   expect(screen.getAllByLabelText("How many?")).toHaveLength(1);
+});
+
+test("stock received in bags is sent as bags, with its expiry date, and shows what that makes", async () => {
+  altUnits = [{ unit: "bag", factor: 25 }];
+  moveResponses = [() => json({ ...MOVED, delta: 50, qtyAfter: 55, reason: "RECEIVE" })];
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Stock in", "2");
+  await user.selectOptions(screen.getByLabelText(/^Unit/), "bag");
+  expect(screen.getByText("= 50 kg")).toBeInTheDocument();
+  await user.click(screen.getByText("Expiry date or batch"));
+  await user.type(screen.getByLabelText(/^Expiry date/), "2090-01-31");
+  await user.click(confirmButton("Add 2 bags"));
+  expect(await screen.findByText(/Added 2 bags of Rice. Now 55 kg/)).toBeInTheDocument();
+  expect(posts[0].body).toMatchObject({ delta: 2, unit: "bag", expiresOn: "2090-01-31", reason: "RECEIVE" });
+});
+
+test("selling with expired stock on the shelf warns, lets you pick other stock, and still goes through", async () => {
+  const b = { itemId: ITEM.id, itemName: "Rice", unit: "kg", locationId: LOC.id };
+  batchRows = [{ ...b, batchId: "old", batchNo: null, expiresOn: "2020-01-05", qty: 2, expired: true }, { ...b, batchId: "new", batchNo: "N1", expiresOn: "2090-01-05", qty: 3, expired: false }];
+  moveResponses = [() => json({ ...MOVED, expiredQty: 2 }), () => json(MOVED)];
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Sell", "2");
+  expect(await screen.findByText(/Past its date here: 2 kg/)).toBeInTheDocument();
+  await user.click(confirmButton("Sell 2 kg"));
+  expect(await screen.findByText(/Past its date: 2 kg/)).toBeInTheDocument();
+  expect(posts[0].body.batchId).toBeNull();
+  await open(user, "Sell", "2");
+  await user.selectOptions(await screen.findByLabelText("Which stock?"), "new");
+  expect(screen.queryByText(/Past its date here/)).not.toBeInTheDocument();
+  await user.click(confirmButton("Sell 2 kg"));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1].body.batchId).toBe("new");
+});
+
+test("an expired batch can be thrown out whole from the expiring list", async () => {
+  batchRows = [{ itemId: ITEM.id, itemName: "Rice", unit: "kg", locationId: LOC.id, batchId: "old", batchNo: null, expiresOn: "2020-01-05", qty: 2, expired: true }];
+  moveResponses = [() => json({ ...MOVED, reason: "WASTE" })];
+  const user = userEvent.setup();
+  await renderStock();
+  await user.click(await screen.findByRole("button", { name: "Throw out" }));
+  expect(screen.getAllByLabelText("How many?")).toHaveLength(1);
+  await user.click(confirmButton("Record 2 kg as wasted"));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].body).toMatchObject({ delta: -2, reason: "WASTE", batchId: "old" });
 });
