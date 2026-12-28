@@ -67,7 +67,7 @@ export default function CsvImport() {
           {preview.openingStockSkipped > 0 && <div>{t("items.importSkipped", { n: preview.openingStockSkipped })}</div>}
         </div>
       )}
-      {preview && preview.ignoredColumns.length > 0 && (
+      {!!preview?.ignoredColumns?.length && ( /* missing when the server is older than this page */
         <p className="note error" role="alert" style={{ marginTop: 12 }}>{t("items.importIgnored", { columns: preview.ignoredColumns.join(", ") })}</p>
       )}
       {rowErrors.length > 0 && (
