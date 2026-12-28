@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, call } from "../api";
+import { allItems, api, call } from "../api";
 import type { components } from "../api-types";
 import { useAuth } from "../auth";
 import FirstRun from "../components/FirstRun";
-import QuickMove, { type Mode, type Pending } from "../components/QuickMove";
+import QuickMove, { type Mode } from "../components/QuickMove";
 import { useToast } from "../components/Toast";
 import { ErrorNote, useDateTime, useNumber, useUnit } from "../components/ui";
 import { errorMessage } from "../errors";
+import { isUnclear, pendingMoves } from "../pending";
 
 type Item = components["schemas"]["Item"];
 type Movement = components["schemas"]["Movement"];
 
+const MAX_CARDS = 200; // a long list is searched, not scrolled
 const VERB: Record<Mode, string> = { SALE: "sold", RECEIVE: "received", WASTE: "wasted", ADJUST: "adjusted" };
 
 export default function Stock() {
@@ -25,9 +27,8 @@ export default function Stock() {
   const toast = useToast();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<{ itemId: string; mode: Mode } | null>(null);
-  const pending = useRef<Pending>(null); // retry key of the change in progress; outlives the panel
 
-  const items = useQuery({ queryKey: ["items"], queryFn: () => call(api.GET("/items", { params: { query: { limit: 500 } } })) });
+  const items = useQuery({ queryKey: ["items"], queryFn: allItems });
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => call(api.GET("/locations")) });
   const levels = useQuery({ queryKey: ["levels"], queryFn: () => call(api.GET("/stock")) });
   const low = useQuery({ queryKey: ["low"], queryFn: () => call(api.GET("/stock/low")) });
@@ -56,23 +57,26 @@ export default function Stock() {
 
   const refresh = () => ["levels", "movements", "low"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
-  async function undo(id: string) {
+  async function undo(id: string, key: string = crypto.randomUUID()) {
     try {
-      await call(api.POST("/stock/movements/{id}/undo", { params: { path: { id }, header: { "Idempotency-Key": crypto.randomUUID() } } }));
+      await call(api.POST("/stock/movements/{id}/undo", { params: { path: { id }, header: { "Idempotency-Key": key } } }));
       toast({ text: t("stock.undone") });
-      refresh();
     } catch (e) {
-      toast({ text: errorMessage(t, e), kind: "error" });
+      // no clear answer: offer the same undo again, with the same key
+      toast({ text: errorMessage(t, e), kind: "error", action: isUnclear(e) ? { label: t("stock.undo"), run: () => undo(id, key) } : undefined });
+    } finally {
+      refresh();
     }
   }
 
   function done(item: Item, mode: Mode, m: Movement, delta: number) {
-    const before = byItem.get(item.id)?.total ?? 0;
+    const e = byItem.get(item.id);
+    const after = (e?.total ?? 0) - (e?.byLoc.get(m.locationId) ?? 0) + m.qtyAfter; // the other places plus the server's own figure
     toast({
-      text: t(`stock.${VERB[mode]}`, { qty: num(Math.abs(delta)), unit: unitLabel(item.unit), name: item.name, after: `${num(before + delta)} ${unitLabel(item.unit)}` }),
+      text: t(`stock.${VERB[mode]}`, { qty: num(mode === "ADJUST" ? delta : Math.abs(delta)), unit: unitLabel(item.unit), name: item.name, after: `${num(after)} ${unitLabel(item.unit)}` }),
       action: { label: t("stock.undo"), run: () => undo(m.movementId) },
     });
-    setOpen(null);
+    setOpen((o) => (o?.itemId === item.id ? null : o)); // never close a panel opened for something else meanwhile
     refresh();
   }
 
@@ -93,6 +97,7 @@ export default function Stock() {
             {s === "LOW" && <span className="badge">{t("stock.low")}</span>}
           </div>
         </div>
+        {write && !isOpen && pendingMoves.has(i.id) && <p className="note" role="status">{t("stock.unfinished")}</p>}
         {write && !isOpen && (
           <div className="item-actions">
             <button onClick={() => setOpen({ itemId: i.id, mode: "SALE" })}>{t("stock.sell")}</button>
@@ -107,21 +112,21 @@ export default function Stock() {
           </div>
         )}
         {isOpen && (
-          <QuickMove item={i} locations={locations.data ?? []} byLoc={e?.byLoc ?? new Map()} mode={open!.mode} pending={pending}
-            onClose={() => setOpen(null)} onDone={(m, d) => done(i, open!.mode, m, d)} />
+          <QuickMove item={i} locations={locations.data ?? []} byLoc={e?.byLoc ?? new Map()} mode={open!.mode}
+            onClose={() => setOpen(null)} onDone={(m, d, mode) => done(i, mode, m, d)} onUnclear={refresh} />
         )}
       </li>
     );
   };
 
-  const loaded = items.isSuccess && locations.isSuccess;
+  const loaded = items.isSuccess && locations.isSuccess && levels.isSuccess; // never show 0 for a quantity we do not have
   const undone = new Set((history.data ?? []).map((h) => h.reversesMovementId).filter(Boolean));
 
   return (
     <>
       <h1>{t("stock.title")}</h1>
-      <ErrorNote error={items.error ?? locations.error ?? levels.error ?? low.error} />
-      {!loaded ? <p>{t("common.loading")}</p> : items.data.length === 0 ? (
+      <ErrorNote error={items.error ?? locations.error ?? levels.error ?? low.error ?? history.error} />
+      {!loaded ? !(items.error ?? locations.error ?? levels.error) && <p>{t("common.loading")}</p> : items.data.length === 0 ? (
         write ? <FirstRun locations={locations.data ?? []} /> : <p className="muted">{t("common.empty")}</p>
       ) : (
         <>
@@ -134,7 +139,8 @@ export default function Stock() {
               <ul className="cards">{attention.map((i) => card(i))}</ul>
             </section>
           )}
-          {shown.length === 0 ? <p className="muted">{t("stock.noResults")}</p> : <ul className="cards">{rest.map((i) => card(i))}</ul>}
+          {shown.length === 0 ? <p className="muted">{t("stock.noResults")}</p> : <ul className="cards">{rest.slice(0, MAX_CARDS).map((i) => card(i))}</ul>}
+          {rest.length > MAX_CARDS && <p className="muted">{t("common.showingSome", { n: num(MAX_CARDS), total: num(rest.length) })}</p>}
           <details className="card">
             <summary>{t("stock.historyToggle")}</summary>
             {history.data?.length ? (

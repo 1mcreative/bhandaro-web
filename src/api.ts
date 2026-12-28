@@ -53,28 +53,41 @@ function refresh(): Promise<boolean> {
 }
 
 /** Adds the token (our API origin only); on 401 refreshes once and replays the same request (same Idempotency-Key). */
-async function authedFetch(req: Request): Promise<Response> {
+async function authedFetch(req: Request, ms = 30_000): Promise<Response> {
   const url = new URL(req.url);
   const ours = url.origin === BASE_ORIGIN;
   const retry = req.clone();
   const sent = ours ? session?.access : undefined;
   if (sent) req.headers.set("Authorization", `Bearer ${sent}`);
-  const res = await fetch(req);
+  const res = await fetch(req, { signal: AbortSignal.timeout(ms) });
   if (res.status !== 401 || !sent || url.pathname.startsWith(AUTH_PREFIX) || !session) return res;
   // another request may already have refreshed: then just replay with the new token
-  if (session.access === sent && !(await refresh())) return res;
+  if (session.access === sent && !(await refresh())) {
+    if (currentRefreshToken()) throw new TypeError("refresh failed"); // server or network trouble, still signed in: not a verdict on this request
+    return res;
+  }
   if (!session) return res;
   retry.headers.set("Authorization", `Bearer ${session.access}`);
-  const again = await fetch(retry);
+  const again = await fetch(retry, { signal: AbortSignal.timeout(ms) });
   if (again.status === 401) setSession(null); // refreshed token rejected too: session is dead
   return again;
 }
 
-export const api = createClient<paths>({ baseUrl: BASE, fetch: authedFetch });
+export const api = createClient<paths>({ baseUrl: BASE, fetch: (r) => authedFetch(r) });
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, public params: Record<string, unknown> = {}) {
     super(code);
+  }
+}
+
+/** Every item, page by page. */
+export async function allItems() {
+  const all: components["schemas"]["Item"][] = [];
+  for (;;) {
+    const page = await call(api.GET("/items", { params: { query: { limit: 500, after: all.at(-1)?.id } } }));
+    all.push(...page);
+    if (page.length < 500) return all;
   }
 }
 
@@ -93,7 +106,7 @@ export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: 
 async function raw(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
-    res = await authedFetch(new Request(`${BASE}${path}`, init));
+    res = await authedFetch(new Request(`${BASE}${path}`, init), 120_000); // big files take longer
   } catch {
     throw new ApiError(0, "NETWORK");
   }

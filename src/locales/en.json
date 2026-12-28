@@ -13,6 +13,7 @@
     "users": "Users"
   },
   "common": {
+    "showingSome": "Showing {{n}} of {{total}}. Search to find the rest.",
     "save": "Save",
     "cancel": "Cancel",
     "edit": "Edit",
@@ -145,7 +146,9 @@
     "confirmAdjust": "Correct by {{qty}} {{unit}}",
     "saving": "Saving…",
     "tryAgain": "Try again",
-    "notSaved": "Your change was NOT saved. It is safe to try again: it will not be counted twice.",
+    "notSaved": "This change may not have been saved. Try again: it will not be counted twice. Or check the stock shown and discard it.",
+    "discard": "Discard",
+    "unfinished": "An earlier change may not have been saved. Open Sell or Stock in to finish it.",
     "sellInstead": "Sell {{qty}} {{unit}} instead",
     "sold": "Sold {{qty}} {{unit}} of {{name}}. Now {{after}}.",
     "received": "Added {{qty}} {{unit}} of {{name}}. Now {{after}}.",

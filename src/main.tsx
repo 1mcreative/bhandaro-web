@@ -8,7 +8,10 @@ import { ToastProvider } from "./components/Toast";
 import "./i18n";
 import "./styles.css";
 
-const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+const client = new QueryClient({
+  // "always": when offline, fail at once so the user sees it. The default would hold a sale back and send it later, unasked.
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, networkMode: "always" }, mutations: { networkMode: "always" } },
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
