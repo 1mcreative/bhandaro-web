@@ -13,6 +13,7 @@
     "users": "Users"
   },
   "common": {
+    "showingSome": "Showing {{n}} of {{total}}. Search to find the rest.",
     "save": "Save",
     "cancel": "Cancel",
     "edit": "Edit",
@@ -80,6 +81,7 @@
     "importOpening": "{{n}} with opening stock",
     "importCategories": "{{n}} new categories",
     "importSkipped": "{{n}} rows had opening stock for items that already exist: ignored.",
+    "importIgnored": "These columns are not recognised and will be left out: {{columns}}. Check the spelling against the list above.",
     "importProblems": "These rows have problems. Nothing is imported until they are fixed.",
     "importConfirm": "Import",
     "importDone": "Imported: {{created}} new, {{updated}} updated.",
@@ -144,7 +146,9 @@
     "confirmAdjust": "Correct by {{qty}} {{unit}}",
     "saving": "Saving…",
     "tryAgain": "Try again",
-    "notSaved": "Your change was NOT saved. It is safe to try again: it will not be counted twice.",
+    "notSaved": "This change may not have been saved. Try again: it will not be counted twice. Or check the stock shown and discard it.",
+    "discard": "Discard",
+    "unfinished": "An earlier change may not have been saved. Open Sell or Stock in to finish it.",
     "sellInstead": "Sell {{qty}} {{unit}} instead",
     "sold": "Sold {{qty}} {{unit}} of {{name}}. Now {{after}}.",
     "received": "Added {{qty}} {{unit}} of {{name}}. Now {{after}}.",

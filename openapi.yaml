@@ -55,7 +55,7 @@ paths:
   /users/{id}/password:
     post:
       operationId: resetUserPassword
-      description: Owner/admin sets a new password for a user they manage (forgotten staff password). Ends that user's sessions. Not for your own password (use /me/password).
+      description: "Owner/admin sets a new password for a user they manage (forgotten staff password). Ends that user's sessions at once, but an access token already issued keeps working for up to 10 minutes. Not for your own password (use /me/password)."
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ResetPasswordRequest" } } } }
       responses: { "204": { description: Changed }, "400": { $ref: "#/components/responses/Error" }, "403": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" } }
@@ -416,7 +416,7 @@ components:
             required: [seq, kind, entityId, payload]
             properties:
               seq: { type: integer, format: int64 }
-              kind: { type: string, enum: [ITEM, LOCATION, MOVEMENT] }
+              kind: { type: string, enum: [ITEM, LOCATION, MOVEMENT, CATEGORY] }
               entityId: { type: string, format: uuid }
               payload: { type: object, additionalProperties: true }
     ChangePasswordRequest:
@@ -449,7 +449,7 @@ components:
       properties: { newPassword: { type: string, minLength: 10, maxLength: 128 } }
     ImportResult:
       type: object
-      required: [dryRun, created, updated, openingStock, categoriesCreated, openingStockSkipped, errors]
+      required: [dryRun, created, updated, openingStock, categoriesCreated, openingStockSkipped, ignoredColumns, errors]
       properties:
         dryRun: { type: boolean }
         created: { type: integer }
@@ -457,6 +457,7 @@ components:
         openingStock: { type: integer, description: Items created with an opening quantity }
         categoriesCreated: { type: integer }
         openingStockSkipped: { type: integer, description: Rows with an opening quantity for items that already existed (ignored) }
+        ignoredColumns: { type: array, items: { type: string }, description: Column names the import does not know; their values were not used }
         errors:
           type: array
           items:

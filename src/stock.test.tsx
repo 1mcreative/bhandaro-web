@@ -6,6 +6,7 @@ import "./i18n";
 import i18n from "./i18n";
 import Stock from "./pages/Stock";
 import { ToastProvider } from "./components/Toast";
+import { pendingMoves } from "./pending";
 
 vi.mock("./auth", () => ({ useAuth: () => ({ can: () => true, me: { role: "OWNER" } }) }));
 
@@ -14,12 +15,15 @@ const LOC = { id: "22222222-2222-2222-2222-222222222222", name: "Main", timezone
 
 type Posted = { key: string | null; body: any };
 let posts: Posted[];
+let lowRows: unknown[];
 let moveResponses: Array<() => Response | Promise<Response>>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
   posts = [];
+  pendingMoves.clear();
+  lowRows = [];
   i18n.changeLanguage("en");
   setSession({ access: "a", refresh: "r" });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -29,6 +33,7 @@ beforeEach(() => {
     if (url.pathname.endsWith("/me")) return json({ id: "u", tenantId: "t", role: "OWNER", permissions: ["inventory.read", "inventory.write", "users.manage"] });
     if (url.pathname.endsWith("/items")) return json([ITEM]);
     if (url.pathname.endsWith("/stock") && req.method === "GET") return json([{ itemId: ITEM.id, locationId: LOC.id, qty: 5 }]);
+    if (url.pathname.endsWith("/stock/low")) return json(lowRows);
     if (url.pathname.endsWith("/locations")) return json([LOC]);
     if (url.pathname.endsWith("/stock/movements") && req.method === "POST") {
       posts.push({ key: req.headers.get("Idempotency-Key"), body: await req.json() });
@@ -40,8 +45,7 @@ beforeEach(() => {
 
 async function renderStock() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}><ToastProvider><Stock /></ToastProvider></QueryClientProvider>);
-  return qc;
+  return render(<QueryClientProvider client={qc}><ToastProvider><Stock /></ToastProvider></QueryClientProvider>);
 }
 
 /** One location, so the form shows only the quantity: open the panel for Rice and type a quantity. */
@@ -64,7 +68,7 @@ test("a sale sends a negative delta; a retry after a network error reuses the sa
   await open(user, "Sell", "2");
 
   await user.click(confirmButton("Sell 2 kg"));
-  expect(await screen.findByText("Your change was NOT saved. It is safe to try again: it will not be counted twice.")).toBeInTheDocument();
+  expect(await screen.findByText(/may not have been saved/)).toBeInTheDocument();
   await user.click(confirmButton("Try again"));
   expect(await screen.findByText(/Sold 2 kg of Rice/)).toBeInTheDocument();
 
@@ -132,7 +136,7 @@ test("a correction keeps its sign: +3 and -3 are sent as typed", async () => {
   await screen.findByText(/Corrected Rice/);
   await user.click(screen.getByText("More"));
   await open(user, "Correct", "-3");
-  await user.click(confirmButton("Correct by 3 kg"));
+  await user.click(confirmButton("Correct by -3 kg"));
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts.map((p) => p.body.delta)).toEqual([3, -3]);
 });
@@ -154,26 +158,91 @@ test("exponent and over-precise numbers are not sent", async () => {
   expect(screen.getByRole("button", { name: /^Sell/, description: "" })).toBeDisabled();
 });
 
-test("after a timeout, closing and reopening the panel for the same change still retries with the SAME key; a 4xx drops the key", async () => {
-  moveResponses = [
-    () => { throw new TypeError("network down"); },
-    () => json({ code: "STOCK_INSUFFICIENT", params: { available: 0, requested: 2 } }, 409),
-    () => json(MOVED),
-  ];
+const down = () => { throw new TypeError("network down"); };
+
+test("an unanswered change stays locked: it survives leaving the page, is retried with the SAME key, and cannot be edited", async () => {
+  moveResponses = [down, () => json({ code: "STOCK_INSUFFICIENT", params: { available: 0, requested: 2 } }, 409), () => json(MOVED)];
+  const user = userEvent.setup();
+  const { unmount } = await renderStock();
+  await open(user, "Sell", "2");
+  await user.click(confirmButton("Sell 2 kg")); // 1: may have been applied
+  await screen.findByText(/may not have been saved/);
+  expect(screen.getByLabelText("How many?")).toHaveAttribute("readonly");
+  expect(screen.getByRole("button", { name: "Fewer" })).toBeDisabled();
+  unmount(); // goes to another page and comes back
+  await renderStock();
+  expect(await screen.findByText(/An earlier change/)).toBeInTheDocument();
+  await open(user, "Stock in"); // whatever is opened, the unfinished sale comes first
+  await user.click(confirmButton("Try again")); // 2: same key; the server says no
+  await screen.findByRole("alert");
+  await user.click(confirmButton("Sell 2 kg")); // 3: decided, so this is a new attempt
+  await waitFor(() => expect(posts).toHaveLength(3));
+  expect(posts[1].key).toBe(posts[0].key);
+  expect(posts[1].body).toEqual(posts[0].body);
+  expect(posts[2].key).not.toBe(posts[0].key);
+});
+
+test("a discarded change is forgotten, and the next one gets a new key", async () => {
+  moveResponses = [down, () => json(MOVED)];
   const user = userEvent.setup();
   await renderStock();
   await open(user, "Sell", "2");
-  await user.click(confirmButton("Sell 2 kg")); // 1: timeout, may have been applied
-  await screen.findByText(/NOT saved/);
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
-  await open(user, "Sell", "2"); // reopened: the same change
-  await user.click(confirmButton("Sell 2 kg")); // 2: must reuse the key; server answers 409
+  await user.click(confirmButton("Sell 2 kg"));
+  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  await open(user, "Sell", "3");
+  await user.click(confirmButton("Sell 3 kg"));
   await waitFor(() => expect(posts).toHaveLength(2));
-  await screen.findByRole("alert");
-  await user.click(confirmButton("Sell 2 kg")); // 3: definite 4xx dropped the key: new attempt
-  await waitFor(() => expect(posts).toHaveLength(3));
-  expect(posts[1].key).toBe(posts[0].key);
-  expect(posts[2].key).not.toBe(posts[0].key);
+  expect(posts[1].key).not.toBe(posts[0].key);
+});
+
+test("the panel cannot be closed while a change is being sent", async () => {
+  let answer!: (r: Response) => void;
+  moveResponses = [() => new Promise<Response>((ok) => { answer = ok; })];
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Sell", "2");
+  await user.click(confirmButton("Sell 2 kg"));
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await waitFor(() => expect(posts).toHaveLength(1));
+  answer(json(MOVED));
+  expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+});
+
+test("a failed token refresh is not a verdict: the change keeps its key", async () => {
+  moveResponses = [down, () => json({ code: "UNAUTHENTICATED" }, 401), () => json(MOVED)];
+  const f = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).endsWith("/auth/refresh") ? json({}, 503) : f(input, init));
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Sell", "2");
+  await user.click(confirmButton("Sell 2 kg"));
+  for (const n of [2, 3]) {
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(posts).toHaveLength(n));
+  }
+  expect(new Set(posts.map((p) => p.key)).size).toBe(1);
+});
+
+test("an undo without an answer can be tried again with the same key", async () => {
+  moveResponses = [() => json(MOVED)];
+  const keys: (string | null)[] = [];
+  const f = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    if (!req.url.endsWith("/undo")) return f(req);
+    keys.push(req.headers.get("Idempotency-Key"));
+    return keys.length === 1 ? down() : json({ ...MOVED, delta: 2 });
+  });
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Sell", "2");
+  await user.click(confirmButton("Sell 2 kg"));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(keys).toHaveLength(1));
+  await user.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(await screen.findByText("Undone.")).toBeInTheDocument();
+  expect(keys[1]).toBe(keys[0]);
 });
 
 test("undo calls the undo endpoint for that movement", async () => {
@@ -191,4 +260,22 @@ test("undo calls the undo endpoint for that movement", async () => {
   await user.click(confirmButton("Sell 2 kg"));
   await user.click(await screen.findByRole("button", { name: "Undo" }));
   await waitFor(() => expect(undone).toMatch(/\/stock\/movements\/m\/undo$/));
+});
+
+test("tapping the quantity label focuses the field and never changes the quantity", async () => {
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Sell", "4.5");
+  await user.click(screen.getByText("How many?"));
+  expect(screen.getByLabelText("How many?")).toHaveValue(4.5);
+  expect(screen.getByLabelText("How many?")).toHaveFocus();
+});
+
+test("an item that needs attention is listed once, so its form opens once", async () => {
+  lowRows = [{ itemId: ITEM.id, qty: 5, threshold: 5, status: "LOW" }];
+  const user = userEvent.setup();
+  await renderStock();
+  await screen.findByText("Needs attention (1)");
+  await open(user, "Sell");
+  expect(screen.getAllByLabelText("How many?")).toHaveLength(1);
 });

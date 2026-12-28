@@ -38,8 +38,8 @@ test("two concurrent 401s trigger exactly one refresh and both replay with the n
 
 test("a 5xx on refresh keeps the session; a 401 on refresh ends it", async () => {
   server({ refreshStatus: 503 });
-  await api.GET("/locations");
-  expect((await api.GET("/locations")).response.status).toBe(401); // still has a session, still unauthenticated
+  await expect(api.GET("/locations")).rejects.toThrow(); // reported as "no answer", not as a refusal
+  await expect(api.GET("/locations")).rejects.toThrow();
   expect(seen.some((s) => s.auth === "Bearer a")).toBe(true);
 
   seen = [];

@@ -145,7 +145,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Owner/admin sets a new password for a user they manage (forgotten staff password). Ends that user's sessions. Not for your own password (use /me/password). */
+        /** @description Owner/admin sets a new password for a user they manage (forgotten staff password). Ends that user's sessions at once, but an access token already issued keeps working for up to 10 minutes. Not for your own password (use /me/password). */
         post: operations["resetUserPassword"];
         delete?: never;
         options?: never;
@@ -707,7 +707,7 @@ export interface components {
                 /** Format: int64 */
                 seq: number;
                 /** @enum {string} */
-                kind: "ITEM" | "LOCATION" | "MOVEMENT";
+                kind: "ITEM" | "LOCATION" | "MOVEMENT" | "CATEGORY";
                 /** Format: uuid */
                 entityId: string;
                 payload: {
@@ -752,6 +752,8 @@ export interface components {
             categoriesCreated: number;
             /** @description Rows with an opening quantity for items that already existed (ignored) */
             openingStockSkipped: number;
+            /** @description Column names the import does not know; their values were not used */
+            ignoredColumns: string[];
             errors: {
                 /** @description Line in the file (the header is line 1) */
                 line: number;

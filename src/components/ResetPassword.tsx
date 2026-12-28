@@ -19,7 +19,7 @@ export default function ResetPassword({ user, onClose }: { user: { id: string; e
   return (
     <Dialog title={`${t("users.resetPassword")}: ${user.email}`} onClose={onClose}
       actions={<button disabled={pw.length < 10 || reset.isPending} onClick={() => reset.mutate()}>{reset.isPending ? t("common.saving") : t("common.save")}</button>}>
-      <Field label={t("users.newPassword")} hint={t("auth.passwordHint")}><PasswordInput value={pw} onChange={setPw} autoComplete="new-password" /></Field>
+      <Field label={t("users.newPassword")} htmlFor="reset-password" hint={t("auth.passwordHint")}><PasswordInput id="reset-password" value={pw} onChange={setPw} autoComplete="new-password" /></Field>
       <ErrorNote error={reset.error} />
     </Dialog>
   );

@@ -2,8 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { importCsv, ApiError, type ImportResult } from "../api";
+import { isUnclear } from "../pending";
 import { ErrorNote } from "./ui";
 import { useToast } from "./Toast";
+
+/** The file whose import got no clear answer. Kept above the page, so sending the same file again cannot add its rows twice. */
+let unanswered: { text: string; key: string } | null = null;
 
 type RowError = { line: number; field: string; code: string };
 
@@ -17,21 +21,23 @@ export default function CsvImport() {
   const [rowErrors, setRowErrors] = useState<RowError[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const key = useRef(crypto.randomUUID());
   const file = useRef<HTMLInputElement>(null);
 
-  const reset = () => { setText(null); setPreview(null); setRowErrors([]); setError(null); if (file.current) file.current.value = ""; };
+  const clear = () => { setText(null); setPreview(null); setRowErrors([]); setError(null); };
+  const reset = () => { clear(); if (file.current) file.current.value = ""; };
 
   async function run(csv: string, dry: boolean) {
     setBusy(true); setError(null); setRowErrors([]);
     try {
-      const r = await importCsv(csv, dry, key.current);
+      if (!dry && unanswered?.text !== csv) unanswered = { text: csv, key: crypto.randomUUID() };
+      const r = await importCsv(csv, dry, unanswered?.key ?? "");
       if (dry) { setPreview(r); setRowErrors(r.errors as RowError[]); return; }
       toast({ text: t("items.importDone", { created: r.created, updated: r.updated }) });
       ["items", "levels", "movements", "low", "categories"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-      key.current = crypto.randomUUID();
+      unanswered = null;
       reset();
     } catch (e) {
+      if (!dry && !isUnclear(e)) unanswered = null;
       if (e instanceof ApiError && e.code === "IMPORT_INVALID") setRowErrors((e.params.errors as RowError[]) ?? []);
       setError(e);
     } finally {
@@ -40,7 +46,7 @@ export default function CsvImport() {
   }
 
   async function pick(f: File | undefined) {
-    reset();
+    clear(); // keeps the chosen file name on screen
     if (!f) return;
     const csv = await f.text(); // browsers decode as UTF-8; the server also strips an Excel BOM
     setText(csv);
@@ -51,7 +57,7 @@ export default function CsvImport() {
     <details className="card">
       <summary>{t("items.import")}</summary>
       <p className="muted">{t("items.importHint")}</p>
-      <input ref={file} type="file" accept=".csv,text/csv" onChange={(e) => pick(e.target.files?.[0])} aria-label={t("items.import")} />
+      <input ref={file} type="file" accept=".csv,text/csv" disabled={busy} onClick={(e) => { e.currentTarget.value = ""; /* picking the same, corrected file again must count as a change */ }} onChange={(e) => pick(e.target.files?.[0])} aria-label={t("items.import")} />
       {preview && rowErrors.length === 0 && (
         <div className="note ok" role="status" style={{ marginTop: 12 }}>
           <strong>{t("items.importPreviewTitle")}</strong>
@@ -60,6 +66,9 @@ export default function CsvImport() {
           {preview.categoriesCreated > 0 && <div>{t("items.importCategories", { n: preview.categoriesCreated })}</div>}
           {preview.openingStockSkipped > 0 && <div>{t("items.importSkipped", { n: preview.openingStockSkipped })}</div>}
         </div>
+      )}
+      {!!preview?.ignoredColumns?.length && ( /* missing when the server is older than this page */
+        <p className="note error" role="alert" style={{ marginTop: 12 }}>{t("items.importIgnored", { columns: preview.ignoredColumns.join(", ") })}</p>
       )}
       {rowErrors.length > 0 && (
         <div className="note error" style={{ marginTop: 12 }}>

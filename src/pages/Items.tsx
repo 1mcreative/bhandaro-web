@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, call, downloadCsv } from "../api";
+import { allItems, api, call, downloadCsv } from "../api";
 import type { components } from "../api-types";
 import { useAuth } from "../auth";
 import { ConfirmDialog } from "../components/Confirm";
@@ -29,15 +29,19 @@ export default function Items() {
   const [custom, setCustom] = useState(false); // unit typed by hand
   const [asking, setAsking] = useState<Item | null>(null);
   const [q, setQ] = useState("");
-  // shortcut: first 500 items only, no paging UI; add a cursor list when a store has more
-  const list = useQuery({ queryKey: ["items"], queryFn: () => call(api.GET("/items", { params: { query: { limit: 500 } } })) });
+  const list = useQuery({ queryKey: ["items"], queryFn: allItems });
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => call(api.GET("/categories")) });
   const catName = new Map((cats.data ?? []).map((c) => [c.id, c.name]));
 
   const save = useMutation({
     mutationFn: async () => {
       let categoryId: string | null = draft.category || null;
-      if (draft.category === NEW_CATEGORY) categoryId = (await call(api.POST("/categories", { body: { name: newCategory.trim() } }))).id;
+      if (draft.category === NEW_CATEGORY) {
+        const made = await call(api.POST("/categories", { body: { name: newCategory.trim() } }));
+        categoryId = made.id;
+        setDraft((d) => ({ ...d, category: made.id })); // if saving the item fails, the retry must not create it again
+        await qc.invalidateQueries({ queryKey: ["categories"] });
+      }
       const body = { sku: draft.sku.trim() || null, name: draft.name.trim(), unit: draft.unit.trim(), barcode: draft.barcode.trim() || null,
         lowStockThreshold: draft.low === "" ? null : Number(draft.low), categoryId };
       return editing
@@ -123,7 +127,7 @@ export default function Items() {
       </div>
       <ErrorNote error={list.error ?? remove.error} />
       {list.isPending ? <p>{t("common.loading")}</p> : shown.length === 0 ? <p className="muted">{t("common.empty")}</p> : (
-        <ul className="cards">{shown.map((i) => (
+        <ul className="cards">{shown.slice(0, 200).map((i) => (
           <li key={i.id} className="item-card">
             <div className="item-top">
               <div>
@@ -138,6 +142,7 @@ export default function Items() {
           </li>))}
         </ul>
       )}
+      {shown.length > 200 && <p className="muted">{t("common.showingSome", { n: num(200), total: num(shown.length) })}</p>}
       {asking && (
         <ConfirmDialog title={t("common.confirmDelete", { name: asking.name })} confirmLabel={t("common.delete")} danger
           onConfirm={() => remove.mutate(asking)} onClose={() => setAsking(null)} />

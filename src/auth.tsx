@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, call, currentRefreshToken, onSessionChange, setSession } from "./api";
+import { claimPending } from "./pending";
 import type { components } from "./api-types";
 
 export type Me = components["schemas"]["Me"];
@@ -34,7 +35,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const start = useCallback(async (t: components["schemas"]["Tokens"]) => {
     setSession({ access: t.accessToken, refresh: t.refreshToken });
     try {
-      setMe(await call(api.GET("/me")));
+      const user = await call(api.GET("/me"));
+      claimPending(user.id);
+      setMe(user);
     } catch (e) {
       setSession(null); // never keep tokens for a user we could not load
       throw e;

@@ -33,7 +33,7 @@ export default function Login() {
     <main className="narrow">
       <h1>{t("app.name")}</h1>
       <p className="muted">{t("app.tagline")}</p>
-      <form onSubmit={submit} className="card">
+      <form onSubmit={submit} className="card stack">
         <h2>{mode === "login" ? t("auth.loginTitle") : t("auth.registerTitle")}</h2>
         {mode === "register" && (
           <Field label={t("auth.businessName")}>
@@ -43,8 +43,8 @@ export default function Login() {
         <Field label={t("auth.email")}>
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
-        <Field label={t("auth.password")} hint={mode === "register" ? t("auth.passwordHint") : undefined}>
-          <PasswordInput value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} min={mode === "register" ? 10 : 1} />
+        <Field label={t("auth.password")} htmlFor="login-password" hint={mode === "register" ? t("auth.passwordHint") : undefined}>
+          <PasswordInput id="login-password" value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} min={mode === "register" ? 10 : 1} />
         </Field>
         <ErrorNote error={error} />
         <button type="submit" disabled={busy}>{busy ? t("common.saving") : mode === "login" ? t("auth.signIn") : t("auth.createAccount")}</button>
