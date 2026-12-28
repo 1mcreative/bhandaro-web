@@ -89,10 +89,10 @@ export default function QuickMove({ item, locations, byLoc, mode, pending, onClo
           </select>
         </Field>
       )}
-      <Field label={t("stock.quantityLabel")} hint={mode === "ADJUST" ? t("stock.correctionHint") : undefined}>
+      <Field label={t("stock.quantityLabel")} htmlFor="move-qty" hint={mode === "ADJUST" ? t("stock.correctionHint") : undefined}>
         <div className="stepper">
           {mode !== "ADJUST" && <button type="button" className="ghost" aria-label={t("stock.decrease")} onClick={() => step(-1)}>−</button>}
-          <input ref={input} type="number" inputMode="decimal" step="0.001" value={qty} onChange={(e) => setQty(e.target.value)} aria-label={t("stock.quantityLabel")} />
+          <input id="move-qty" ref={input} type="number" inputMode="decimal" step="0.001" value={qty} onChange={(e) => setQty(e.target.value)} />
           {mode !== "ADJUST" && <button type="button" className="ghost" aria-label={t("stock.increase")} onClick={() => step(1)}>+</button>}
         </div>
       </Field>

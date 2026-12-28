@@ -14,12 +14,14 @@ const LOC = { id: "22222222-2222-2222-2222-222222222222", name: "Main", timezone
 
 type Posted = { key: string | null; body: any };
 let posts: Posted[];
+let lowRows: unknown[];
 let moveResponses: Array<() => Response | Promise<Response>>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
   posts = [];
+  lowRows = [];
   i18n.changeLanguage("en");
   setSession({ access: "a", refresh: "r" });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -29,6 +31,7 @@ beforeEach(() => {
     if (url.pathname.endsWith("/me")) return json({ id: "u", tenantId: "t", role: "OWNER", permissions: ["inventory.read", "inventory.write", "users.manage"] });
     if (url.pathname.endsWith("/items")) return json([ITEM]);
     if (url.pathname.endsWith("/stock") && req.method === "GET") return json([{ itemId: ITEM.id, locationId: LOC.id, qty: 5 }]);
+    if (url.pathname.endsWith("/stock/low")) return json(lowRows);
     if (url.pathname.endsWith("/locations")) return json([LOC]);
     if (url.pathname.endsWith("/stock/movements") && req.method === "POST") {
       posts.push({ key: req.headers.get("Idempotency-Key"), body: await req.json() });
@@ -191,4 +194,22 @@ test("undo calls the undo endpoint for that movement", async () => {
   await user.click(confirmButton("Sell 2 kg"));
   await user.click(await screen.findByRole("button", { name: "Undo" }));
   await waitFor(() => expect(undone).toMatch(/\/stock\/movements\/m\/undo$/));
+});
+
+test("tapping the quantity label focuses the field and never changes the quantity", async () => {
+  const user = userEvent.setup();
+  await renderStock();
+  await open(user, "Sell", "4.5");
+  await user.click(screen.getByText("How many?"));
+  expect(screen.getByLabelText("How many?")).toHaveValue(4.5);
+  expect(screen.getByLabelText("How many?")).toHaveFocus();
+});
+
+test("an item that needs attention is listed once, so its form opens once", async () => {
+  lowRows = [{ itemId: ITEM.id, qty: 5, threshold: 5, status: "LOW" }];
+  const user = userEvent.setup();
+  await renderStock();
+  await screen.findByText("Needs attention (1)");
+  await open(user, "Sell");
+  expect(screen.getAllByLabelText("How many?")).toHaveLength(1);
 });

@@ -51,7 +51,8 @@ export default function Stock() {
   const needle = q.trim().toLowerCase();
   const sorted = useMemo(() => [...(items.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [items.data]);
   const shown = sorted.filter((i) => !needle || i.name.toLowerCase().includes(needle) || i.sku.toLowerCase().includes(needle) || (i.barcode ?? "").toLowerCase().includes(needle));
-  const attention = (low.data ?? []).map((l) => itemById.get(l.itemId)).filter((i): i is Item => !!i);
+  const attention = needle ? [] : (low.data ?? []).map((l) => itemById.get(l.itemId)).filter((i): i is Item => !!i);
+  const rest = attention.length ? shown.filter((i) => !status.has(i.id)) : shown; // each item is listed once
 
   const refresh = () => ["levels", "movements", "low"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
@@ -75,7 +76,7 @@ export default function Stock() {
     refresh();
   }
 
-  const card = (i: Item, showCode = true) => {
+  const card = (i: Item) => {
     const e = byItem.get(i.id);
     const s = status.get(i.id);
     const isOpen = open?.itemId === i.id;
@@ -84,7 +85,7 @@ export default function Stock() {
         <div className="item-top">
           <div>
             <div className="item-name">{i.name}</div>
-            {showCode && <small className="muted">{i.sku}{e && e.byLoc.size > 1 ? " · " + [...e.byLoc].map(([l, v]) => `${locName.get(l) ?? ""} ${num(v)}`).join(" · ") : ""}</small>}
+            <small className="muted">{i.sku}{e && e.byLoc.size > 1 ? " · " + [...e.byLoc].map(([l, v]) => `${locName.get(l) ?? ""} ${num(v)}`).join(" · ") : ""}</small>
           </div>
           <div className="item-qty">
             {num(e?.total ?? 0)} <small>{unitLabel(i.unit)}</small>
@@ -127,13 +128,13 @@ export default function Stock() {
           <div className="searchbar">
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("stock.searchPlaceholder")} aria-label={t("common.search")} style={{ width: "100%" }} />
           </div>
-          {attention.length > 0 && !needle && (
+          {attention.length > 0 && (
             <section className="card attention" aria-label={t("stock.needsAttention")}>
               <h2>{t("stock.needsAttention")} ({attention.length})</h2>
-              <ul className="cards">{attention.map((i) => card(i, false))}</ul>
+              <ul className="cards">{attention.map((i) => card(i))}</ul>
             </section>
           )}
-          {shown.length === 0 ? <p className="muted">{t("stock.noResults")}</p> : <ul className="cards">{shown.map((i) => card(i))}</ul>}
+          {shown.length === 0 ? <p className="muted">{t("stock.noResults")}</p> : <ul className="cards">{rest.map((i) => card(i))}</ul>}
           <details className="card">
             <summary>{t("stock.historyToggle")}</summary>
             {history.data?.length ? (

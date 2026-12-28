@@ -8,7 +8,15 @@ export function ErrorNote({ error }: { error: unknown }) {
   return error ? <p role="alert" className="note error">{errorMessage(t, error)}</p> : null;
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** Pass `htmlFor` when the control has buttons beside the input: a wrapping label would click the first button when tapped. */
+export function Field({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor?: string; children: ReactNode }) {
+  if (htmlFor) return (
+    <div className="field">
+      <label htmlFor={htmlFor}>{label}</label>
+      {children}
+      {hint && <small className="muted">{hint}</small>}
+    </div>
+  );
   return (
     <label className="field">
       <span>{label}</span>

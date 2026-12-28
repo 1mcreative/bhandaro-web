@@ -42,8 +42,8 @@ export default function Users() {
       <form className="card grid" onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate(); }}>
         <h2>{t("users.new")}</h2>
         <Field label={t("users.email")}><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-        <Field label={t("auth.password")} hint={t("auth.passwordHint")}>
-          <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
+        <Field label={t("auth.password")} htmlFor="new-user-password" hint={t("auth.passwordHint")}>
+          <PasswordInput id="new-user-password" value={password} onChange={setPassword} autoComplete="new-password" />
         </Field>
         <Field label={t("users.role")}>
           <select value={role} onChange={(e) => setRole(e.target.value as Role)}>{grantable.map((r) => <option key={r} value={r}>{t(`users.roles.${r}`)}</option>)}</select>
