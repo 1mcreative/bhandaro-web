@@ -90,7 +90,13 @@
     "searchPlaceholder": "Search items",
     "added": "Saved {{name}}.",
     "deleted": "Deleted {{name}}.",
-    "moreDetails": "More details"
+    "moreDetails": "More details",
+    "altUnits": "Bought or sold in other units",
+    "altUnitsHint": "For example, buy rice in bags and sell it in {{unit}}. Stock is always kept in {{unit}}.",
+    "altUnitName": "Other unit",
+    "altUnitFactor": "How many {{unit}} in one",
+    "altUnitAdd": "Add a unit",
+    "altUnitRemove": "Remove {{unit}}"
   },
   "locations": {
     "title": "Locations",
@@ -165,7 +171,23 @@
     "atLocation": "At",
     "total": "Total",
     "historyToggle": "Recent changes",
-    "correctionHint": "Use a minus sign to take stock away"
+    "correctionHint": "Use a minus sign to take stock away",
+    "unitLabel": "Unit",
+    "equals": "= {{qty}} {{unit}}",
+    "batchDetails": "Expiry date or batch",
+    "expiresOn": "Expiry date",
+    "batchNo": "Batch number",
+    "pastDate": "This date has already passed.",
+    "whichStock": "Which stock?",
+    "oldestFirst": "Earliest expiry first",
+    "batchLabel": "Batch {{no}}",
+    "batchOption": "{{name}}: {{qty}} {{unit}}",
+    "expiresShort": "Expires {{date}}",
+    "expiredShort": "Expired {{date}}",
+    "expiredWarning": "Past its date here: {{qty}} {{unit}}. Check before selling, or choose other stock above.",
+    "soldExpired": "Past its date: {{qty}} {{unit}}.",
+    "expiring": "Expired or expiring in 7 days",
+    "throwOut": "Throw out"
   },
   "users": {
     "title": "Users",
@@ -242,7 +264,14 @@
     "IMPORT_MISSING_NAME_COLUMN": "The file needs a \"name\" column.",
     "IMPORT_NOT_CSV": "This does not look like a CSV file.",
     "IMPORT_TOO_LARGE": "The file is too big (up to 5,000 rows).",
-    "EXPORT_TOO_LARGE": "Too much data to export at once. Choose a shorter date range."
+    "EXPORT_TOO_LARGE": "Too much data to export at once. Choose a shorter date range.",
+    "ALT_UNITS_INVALID": "Each unit can be listed only once, and not the item's own unit.",
+    "UNIT_IN_USE": "This item already has stock history in its unit, so the unit cannot change. Add another unit instead, or make a new item.",
+    "UNIT_NOT_FOUND": "This item no longer has that unit. Close this and try again.",
+    "UNIT_NOT_EXACT": "This amount is too small or too exact to count. Use fewer decimals.",
+    "INVALID_BATCH": "Check the expiry date and batch.",
+    "BATCH_NOT_FOUND": "That batch is used up. Choose other stock.",
+    "BATCH_INSUFFICIENT": "Not enough left in that batch. Available: {{available}}, needed: {{requested}}."
   },
   "units": {
     "pcs": "pieces",
@@ -276,7 +305,8 @@
       "TOO_LONG": "{{field}} is too long",
       "DUPLICATE_IN_FILE": "{{field}} appears twice in the file",
       "INVALID_NUMBER": "{{field}} is not a valid number",
-      "NOT_FOUND": "{{field}} does not exist"
+      "NOT_FOUND": "{{field}} does not exist",
+      "UNIT_IN_USE": "{{field}}: this item already has stock history, so its unit cannot change"
     }
   }
 }

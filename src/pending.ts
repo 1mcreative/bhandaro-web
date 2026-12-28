@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 
 /** A stock change that was sent but not clearly answered: the server may or may not have applied it. */
-export type PendingMove = { key: string; mode: string; locationId: string; qty: string };
+export type PendingMove = { key: string; mode: string; locationId: string; qty: string; unit: string; expiresOn: string; batchNo: string; batchId: string };
 
 /**
  * One per item, kept above the pages so that leaving the Stock page does not lose it. Sending it again uses the same key, so it

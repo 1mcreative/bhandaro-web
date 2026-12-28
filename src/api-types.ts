@@ -210,6 +210,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description The unit cannot change once the item has stock history, nor while other units are kept that were defined for the old one (409 UNIT_IN_USE). */
         put: operations["updateItem"];
         post?: never;
         delete: operations["deleteItem"];
@@ -316,6 +317,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stock/expiring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Batches that are past their date or get there within `days` (0-365), earliest first. The day is counted in each location's own timezone. */
+        get: operations["listExpiring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stock/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Batches of one item in the order they will be used. Stock without a date or batch number is not listed: it is the item's stock minus these. */
+        get: operations["listBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stock/movements/{id}/undo": {
         parameters: {
             query?: never;
@@ -325,7 +360,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Reverses a movement with a new ADJUST movement linked to it (nothing is deleted). Allowed for the person who made it or an owner/admin, once, within 24 hours, never on an undo. Goes through the no-oversell guard (undoing a delivery that was already sold gives STOCK_INSUFFICIENT). */
+        /** @description Reverses a movement with a new ADJUST movement linked to it (nothing is deleted). Allowed for the person who made it or an owner/admin, once, within 24 hours, never on an undo. Goes through the no-oversell guard (undoing a delivery that was already sold gives STOCK_INSUFFICIENT, or BATCH_INSUFFICIENT when only other batches are left). Stock returns to the batches it came from. */
         post: operations["undoMovement"];
         delete?: never;
         options?: never;
@@ -342,7 +377,7 @@ export interface paths {
         };
         get: operations["listMovements"];
         put?: never;
-        /** @description Never oversells. Retrying with the same Idempotency-Key and body returns the first result. */
+        /** @description Never oversells. Retrying with the same Idempotency-Key and body returns the first result. Stock leaves the batch that expires first unless batchId names one; expired stock is sold, and expiredQty says how much. Codes: UNIT_NOT_FOUND, UNIT_NOT_EXACT (more than 3 decimals after conversion), INVALID_BATCH (400); BATCH_NOT_FOUND (404); STOCK_INSUFFICIENT, BATCH_INSUFFICIENT (409). */
         post: operations["moveStock"];
         delete?: never;
         options?: never;
@@ -393,7 +428,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Body is the CSV text (UTF-8, up to 2 MB / 5,000 rows). Columns (any order, header required, only name is required): sku, name, unit, category, barcode, low_stock_threshold, opening_quantity, location. A row whose SKU exists updates that item; opening_quantity is applied only to items created by this import, never again. dryRun=true (default) only reports. A real run (dryRun=false) needs an Idempotency-Key and is all-or-nothing: any bad row gives 422 IMPORT_INVALID with params.errors [{line, field, code}] and nothing is imported. */
+        /** @description Body is the CSV text (UTF-8, up to 2 MB / 5,000 rows). Columns (any order, header required, only name is required): sku, name, unit, category, barcode, low_stock_threshold, opening_quantity, location. A row whose SKU exists updates that item; opening_quantity is applied only to items created by this import, never again. dryRun=true (default) only reports. A real run (dryRun=false) needs an Idempotency-Key and is all-or-nothing: any bad row gives 422 IMPORT_INVALID with params.errors [{line, field, code}] and nothing is imported. The unit of an item with stock history cannot change (UNIT_IN_USE). */
         post: operations["importItems"];
         delete?: never;
         options?: never;
@@ -491,7 +526,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Error: {
-            /** @description Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED, MOVEMENT_NOT_FOUND, CANNOT_UNDO, ALREADY_UNDONE, UNDO_WINDOW_PASSED, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_IN_USE, IMPORT_INVALID, IMPORT_MISSING_NAME_COLUMN, IMPORT_NOT_CSV, IMPORT_TOO_LARGE, EXPORT_TOO_LARGE */
+            /** @description Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, VALIDATION_FAILED, INVALID_CREDENTIALS, INVALID_TOKEN, TOKEN_REUSED, EMAIL_TAKEN, ROLE_NOT_ALLOWED, SELF_MODIFY_FORBIDDEN, USER_NOT_FOUND, SKU_TAKEN, ITEM_NOT_FOUND, LOCATION_NOT_FOUND, ITEM_HAS_STOCK, LOCATION_HAS_STOCK, INVALID_TIMEZONE, INVALID_DELTA, STOCK_INSUFFICIENT, IDEMPOTENCY_KEY_REQUIRED, IDEMPOTENCY_KEY_INVALID, IDEMPOTENCY_KEY_REUSED, TENANT_IS_REPLICA, SEQUENCE_GAP, STALE_EPOCH, STALE_NODE, INVALID_DEVICE, ALREADY_PAIRED, CLOUD_UNREACHABLE, TENANT_EXISTS, INVALID_CLOUD_URL, NOT_A_CLOUD_NODE, CLOUD_REJECTED, ENROLL_FORBIDDEN, SYNC_REJECTED, NOT_A_STORE_NODE, CLOUD_ERROR, BAD_ACK, LOCAL_ERROR, RATE_LIMITED, MOVEMENT_NOT_FOUND, CANNOT_UNDO, ALREADY_UNDONE, UNDO_WINDOW_PASSED, CATEGORY_NOT_FOUND, CATEGORY_NAME_TAKEN, CATEGORY_IN_USE, IMPORT_INVALID, IMPORT_MISSING_NAME_COLUMN, IMPORT_NOT_CSV, IMPORT_TOO_LARGE, EXPORT_TOO_LARGE, ALT_UNITS_INVALID, UNIT_IN_USE, UNIT_NOT_FOUND, UNIT_NOT_EXACT, INVALID_BATCH, BATCH_NOT_FOUND, BATCH_INSUFFICIENT */
             code: string;
             params?: {
                 [key: string]: unknown;
@@ -576,6 +611,29 @@ export interface components {
             lowStockThreshold?: number | null;
             /** Format: uuid */
             categoryId?: string | null;
+            /** @description Left out on update keeps the current ones; [] removes them. A repeated unit or the item's own unit gives 400 ALT_UNITS_INVALID. */
+            altUnits?: components["schemas"]["AltUnit"][] | null;
+        };
+        AltUnit: {
+            unit: string;
+            /** @description How many of the item's own unit one of these holds (a 25 kg bag: 25). Up to 6 decimals. */
+            factor: number;
+        };
+        Batch: {
+            /** Format: uuid */
+            batchId: string;
+            /** Format: uuid */
+            itemId: string;
+            itemName: string;
+            unit: string;
+            /** Format: uuid */
+            locationId: string;
+            batchNo?: string | null;
+            /** Format: date */
+            expiresOn?: string | null;
+            qty: number;
+            /** @description Past its date. Stock may still be used on the date itself. */
+            expired: boolean;
         };
         Item: {
             /** Format: uuid */
@@ -587,6 +645,7 @@ export interface components {
             lowStockThreshold?: number | null;
             /** Format: uuid */
             categoryId?: string | null;
+            altUnits?: components["schemas"]["AltUnit"][];
             version: number;
         };
         LocationInput: {
@@ -617,6 +676,20 @@ export interface components {
             delta: number;
             reason: components["schemas"]["Reason"];
             note?: string | null;
+            /** @description Unit delta is given in: the item's own (default) or one of its altUnits. The server converts. */
+            unit?: string | null;
+            /**
+             * Format: date
+             * @description Stock going in only
+             */
+            expiresOn?: string | null;
+            /** @description Stock going in only */
+            batchNo?: string | null;
+            /**
+             * Format: uuid
+             * @description Stock going out only: take it from this batch
+             */
+            batchId?: string | null;
         };
         Movement: {
             /** Format: uuid */
@@ -628,6 +701,8 @@ export interface components {
             delta: number;
             qtyAfter: number;
             reason: components["schemas"]["Reason"];
+            /** @description For a SALE: how much of it was past its date. Warn the user. */
+            expiredQty?: number | null;
         };
         LedgerEntry: {
             /** Format: int64 */
@@ -651,6 +726,9 @@ export interface components {
              * @description Set on an undo entry: the movement it reverses
              */
             reversesMovementId?: string | null;
+            /** @description What was typed, when it was in another unit */
+            enteredDelta?: number | null;
+            enteredUnit?: string | null;
         };
         PairRequest: {
             cloudUrl: string;
@@ -759,7 +837,7 @@ export interface components {
                 line: number;
                 field: string;
                 /** @enum {string} */
-                code: "REQUIRED" | "TOO_LONG" | "DUPLICATE_IN_FILE" | "INVALID_NUMBER" | "NOT_FOUND";
+                code: "REQUIRED" | "TOO_LONG" | "DUPLICATE_IN_FILE" | "INVALID_NUMBER" | "NOT_FOUND" | "UNIT_IN_USE";
             }[];
         };
     };
@@ -1117,6 +1195,7 @@ export interface operations {
                     "application/json": components["schemas"]["Item"];
                 };
             };
+            400: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -1144,6 +1223,7 @@ export interface operations {
                     "application/json": components["schemas"]["Item"];
                 };
             };
+            400: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
@@ -1399,6 +1479,51 @@ export interface operations {
                     "application/json": components["schemas"]["LowStock"][];
                 };
             };
+        };
+    };
+    listExpiring: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"][];
+                };
+            };
+        };
+    };
+    listBatches: {
+        parameters: {
+            query: {
+                itemId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"][];
+                };
+            };
+            400: components["responses"]["Error"];
         };
     };
     undoMovement: {

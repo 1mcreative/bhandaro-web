@@ -28,12 +28,18 @@ export function Field({ label, hint, htmlFor, children }: { label: string; hint?
 
 export function useNumber() {
   const { i18n } = useTranslation();
-  return (n: number | null | undefined) => (n == null ? "" : new Intl.NumberFormat(intlLocale(i18n.language), { maximumFractionDigits: 3 }).format(n));
+  return (n: number | null | undefined, decimals = 3) => (n == null ? "" : new Intl.NumberFormat(intlLocale(i18n.language), { maximumFractionDigits: decimals }).format(n));
 }
 
 export function useDateTime() {
   const { i18n } = useTranslation();
   return (iso: string) => new Date(iso).toLocaleString(intlLocale(i18n.language), { dateStyle: "short", timeStyle: "short" });
+}
+
+/** A plain calendar date such as an expiry ("2027-01-31"): shown as that day whatever the timezone. */
+export function useDay() {
+  const { i18n } = useTranslation();
+  return (d: string) => new Date(d).toLocaleDateString(intlLocale(i18n.language), { dateStyle: "medium", timeZone: "UTC" });
 }
 
 /** Unit label in the user's language; unknown (free-text) units are shown as typed. */
